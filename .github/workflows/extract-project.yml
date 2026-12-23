@@ -19,7 +19,7 @@ jobs:
         run: |
           unzip -q CinemaPlusAndroid-NativePlayer.zip -d /tmp/cinema
           cp -R /tmp/cinema/CinemaPlusAndroid/. .
-
+rm -f /tmp/cinema/CinemaPlusAndroid/.github/workflows/build-apk.yml
       - name: Save extracted files
         run: |
           git config user.name "github-actions[bot]"
