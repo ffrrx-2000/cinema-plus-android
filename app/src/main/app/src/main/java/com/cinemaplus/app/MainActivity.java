@@ -6,23 +6,24 @@ import android.webkit.*;
 import android.net.Uri;
 import android.content.Intent;
 import android.graphics.Color;
+import android.view.View;
+import android.view.Window;
 import android.view.WindowManager;
 
 public class MainActivity extends Activity {
     private WebView webView;
+    // Public GitHub Pages content: new catalogue changes appear without rebuilding the APK.
     private static final String LIVE_SITE = "https://ffrrx-2000.github.io/cinema-plas-bot/";
 
     public class PlayerBridge {
-        @JavascriptInterface public void play(String url, String title, String poster, String playlistJson) {
+        @JavascriptInterface public void play(String url, String title, String poster) {
             runOnUiThread(() -> {
                 if (url == null || url.trim().isEmpty()) return;
                 Intent i = new Intent(MainActivity.this, PlayerActivity.class);
                 i.putExtra("url", url);
                 i.putExtra("title", title == null ? "Cinema Plus" : title);
                 i.putExtra("poster", poster == null ? "" : poster);
-                i.putExtra("playlist", playlistJson == null ? "[]" : playlistJson);
                 startActivity(i);
-                overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
             });
         }
     }
@@ -60,9 +61,8 @@ public class MainActivity extends Activity {
         String js = "(function(){if(window.__cinemaNativeHook)return;window.__cinemaNativeHook=true;" +
           "function poster(){var m=document.querySelector('meta[property=\\\"og:image\\\"]');return m?m.content:'';}" +
           "function muxUrl(v){if(!v)return '';v=String(v);if(v.indexOf('http')===0)return v;if(v.indexOf('.m3u8')>-1)return 'https://stream.mux.com/'+v;return 'https://stream.mux.com/'+v+'.m3u8';}" +
-          "function episodeList(){try{if(typeof episodeLinks==='undefined')return '[]';return JSON.stringify(Object.keys(episodeLinks).filter(function(k){return episodeLinks[k]&&episodeLinks[k]!=='#';}).map(function(k){var p=k.split('-');return {season:parseInt(p[0],10),episode:parseInt(p[1],10),title:'الموسم '+p[0]+' - الحلقة '+p[1],url:muxUrl(episodeLinks[k])};}));}catch(e){return '[]';}}" +
-          "var oldPlay=window.playEpisode;if(typeof oldPlay==='function'){window.playEpisode=function(u,t){if(u==='#')return oldPlay.apply(this,arguments);window.CinemaNative.play(muxUrl(u),t||document.title,poster(),episodeList());};}" +
-          "document.addEventListener('click',function(e){var b=e.target.closest('#watchNowBtn');if(!b)return;var q=new URLSearchParams(location.search);var mux=q.get('mux');if(mux){e.preventDefault();e.stopImmediatePropagation();var t=(document.querySelector('#videoTitle')||document.querySelector('h1'))?.textContent||document.title;window.CinemaNative.play(muxUrl(mux),t,poster(),'[]');}},true);" +
+          "var oldPlay=window.playEpisode; if(typeof oldPlay==='function'){window.playEpisode=function(u,t){if(u==='#')return oldPlay.apply(this,arguments);window.CinemaNative.play(muxUrl(u),t||document.title,poster());};}" +
+          "document.addEventListener('click',function(e){var b=e.target.closest('#watchNowBtn');if(!b)return;var q=new URLSearchParams(location.search);var mux=q.get('mux');if(mux){e.preventDefault();e.stopImmediatePropagation();var t=(document.querySelector('#videoTitle')||document.querySelector('h1'))?.textContent||document.title;window.CinemaNative.play(muxUrl(mux),t,poster());}},true);" +
           "})();";
         w.evaluateJavascript(js, null);
     }
