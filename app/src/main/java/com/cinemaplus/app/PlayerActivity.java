@@ -1,4 +1,3 @@
-
 package com.cinemaplus.app;
 
 import android.app.Activity;
@@ -53,6 +52,7 @@ public class PlayerActivity extends Activity {
     private LinearLayout topBar, bottomPanel, centerControls;
 
     private TextView titleView, playButton, timeView;
+    private TextView lockIndicator;
     private SeekBar progressBar;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -60,11 +60,24 @@ public class PlayerActivity extends Activity {
     private boolean locked = false;
     private boolean userSeeking = false;
 
+    private float touchDownX;
+    private float touchDownY;
+    private long touchDownTime;
+
     private JSONArray episodes = new JSONArray();
     private String currentTitle = "Cinema Plus";
     private AudioManager audioManager;
 
     private final Runnable hideRunnable = this::hideControls;
+
+    private final Runnable fadeLockIndicator = () -> {
+        if (locked && lockIndicator != null) {
+            lockIndicator.animate()
+                    .alpha(0.22f)
+                    .setDuration(500)
+                    .start();
+        }
+    };
 
     private void hideControls() {
         if (!locked && episodeSheet != null
@@ -185,13 +198,6 @@ public class PlayerActivity extends Activity {
 
         root.addView(playerView,
                 new FrameLayout.LayoutParams(-1, -1));
-
-        playerView.setOnClickListener(v -> {
-            if (!locked &&
-                    episodeSheet.getVisibility() != View.VISIBLE) {
-                showControls(true);
-            }
-        });
 
         topBar = new LinearLayout(this);
         topBar.setGravity(Gravity.CENTER_VERTICAL);
@@ -324,7 +330,7 @@ public class PlayerActivity extends Activity {
         actions.setGravity(Gravity.CENTER);
         actions.setOrientation(LinearLayout.HORIZONTAL);
 
-        LinearLayout lock = bottomButton("♙", "قفل");
+        LinearLayout lock = bottomButton("▣", "قفل");
         lock.setOnClickListener(v -> enableLock());
         addAction(actions, lock);
 
@@ -410,19 +416,21 @@ public class PlayerActivity extends Activity {
     private void buildLockLayer() {
         lockLayer = new FrameLayout(this);
         lockLayer.setVisibility(View.GONE);
-        lockLayer.setClickable(true);
+        lockLayer.setClickable(false);
 
-        TextView unlock = button("🔒   اضغط لفك القفل", 15);
-        unlock.setBackground(round(0xEE151923, dp(24)));
-        unlock.setOnClickListener(v -> disableLock());
+        lockIndicator = button("🔒", 21);
+        lockIndicator.setGravity(Gravity.CENTER);
+        lockIndicator.setBackground(round(0xCC151923, dp(24)));
+        lockIndicator.setOnClickListener(v -> disableLock());
 
         FrameLayout.LayoutParams params =
                 new FrameLayout.LayoutParams(
-                        dp(195), dp(55),
-                        Gravity.END | Gravity.CENTER_VERTICAL
+                        dp(46), dp(46),
+                        Gravity.TOP | Gravity.LEFT
                 );
-        params.setMargins(0, 0, dp(20), 0);
-        lockLayer.addView(unlock, params);
+
+        params.setMargins(dp(14), dp(14), 0, 0);
+        lockLayer.addView(lockIndicator, params);
 
         root.addView(lockLayer,
                 new FrameLayout.LayoutParams(-1, -1));
@@ -602,8 +610,12 @@ public class PlayerActivity extends Activity {
                                     progress, 0);
                         }
                     }
-                    @Override public void onStartTrackingTouch(SeekBar s) {}
-                    @Override public void onStopTrackingTouch(SeekBar s) {}
+
+                    @Override
+                    public void onStartTrackingTouch(SeekBar s) {}
+
+                    @Override
+                    public void onStopTrackingTouch(SeekBar s) {}
                 });
     }
 
@@ -620,14 +632,26 @@ public class PlayerActivity extends Activity {
 
     private void enableLock() {
         locked = true;
+
         episodeSheet.setVisibility(View.GONE);
         showControls(false);
+
+        handler.removeCallbacks(fadeLockIndicator);
+
         lockLayer.setVisibility(View.VISIBLE);
+        lockIndicator.setAlpha(1f);
+
+        handler.postDelayed(fadeLockIndicator, 5000);
     }
 
     private void disableLock() {
         locked = false;
+
+        handler.removeCallbacks(fadeLockIndicator);
+
         lockLayer.setVisibility(View.GONE);
+        lockIndicator.setAlpha(1f);
+
         showControls(true);
     }
 
@@ -645,13 +669,19 @@ public class PlayerActivity extends Activity {
         centerControls.animate().alpha(show ? 1f : 0f).setDuration(180).start();
         bottomPanel.animate().alpha(show ? 1f : 0f).setDuration(180).start();
 
-        if (show) resetHideTimer();
-        else handler.removeCallbacks(hideRunnable);
+        if (show) {
+            resetHideTimer();
+        } else {
+            handler.removeCallbacks(hideRunnable);
+        }
     }
 
     private void resetHideTimer() {
         handler.removeCallbacks(hideRunnable);
-        if (!locked) handler.postDelayed(hideRunnable, 4500);
+
+        if (!locked) {
+            handler.postDelayed(hideRunnable, 4500);
+        }
     }
 
     private void addAction(LinearLayout parent, LinearLayout action) {
@@ -743,14 +773,65 @@ public class PlayerActivity extends Activity {
                 5894 | 1024 | 512 | 4096);
     }
 
+    private boolean isInsideVisibleView(
+            View view, float x, float y) {
+
+        if (view == null || view.getVisibility() != View.VISIBLE) {
+            return false;
+        }
+
+        int[] location = new int[2];
+        view.getLocationOnScreen(location);
+
+        int[] rootLocation = new int[2];
+        root.getLocationOnScreen(rootLocation);
+
+        float left = location[0] - rootLocation[0];
+        float top = location[1] - rootLocation[1];
+
+        return x >= left &&
+                x <= left + view.getWidth() &&
+                y >= top &&
+                y <= top + view.getHeight();
+    }
+
+    private boolean isControlArea(float x, float y) {
+        return isInsideVisibleView(topBar, x, y)
+                || isInsideVisibleView(centerControls, x, y)
+                || isInsideVisibleView(bottomPanel, x, y)
+                || isInsideVisibleView(episodeSheet, x, y)
+                || isInsideVisibleView(lockIndicator, x, y);
+    }
+
     @Override
     public boolean dispatchTouchEvent(MotionEvent event) {
-        if (event.getAction() == MotionEvent.ACTION_DOWN &&
-                !locked &&
-                topBar != null &&
-                episodeSheet.getVisibility() != View.VISIBLE &&
-                !controlsVisible()) {
-            showControls(true);
+
+        if (event.getAction() == MotionEvent.ACTION_DOWN) {
+            touchDownX = event.getX();
+            touchDownY = event.getY();
+            touchDownTime = System.currentTimeMillis();
+        }
+
+        if (event.getAction() == MotionEvent.ACTION_UP) {
+
+            float dx = Math.abs(event.getX() - touchDownX);
+            float dy = Math.abs(event.getY() - touchDownY);
+
+            long duration =
+                    System.currentTimeMillis() - touchDownTime;
+
+            boolean isTap =
+                    dx < dp(18) &&
+                    dy < dp(18) &&
+                    duration < 500;
+
+            if (isTap &&
+                    !locked &&
+                    episodeSheet.getVisibility() != View.VISIBLE &&
+                    !isControlArea(event.getX(), event.getY())) {
+
+                showControls(!controlsVisible());
+            }
         }
 
         return super.dispatchTouchEvent(event);
@@ -787,6 +868,7 @@ public class PlayerActivity extends Activity {
     @Override
     protected void onDestroy() {
         handler.removeCallbacksAndMessages(null);
+        handler.removeCallbacks(fadeLockIndicator);
 
         if (playerView != null) playerView.setPlayer(null);
 
