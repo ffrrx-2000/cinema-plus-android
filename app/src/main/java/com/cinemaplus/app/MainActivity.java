@@ -17,45 +17,19 @@ public class MainActivity extends Activity {
             "https://ffrrx-2000.github.io/cinema-plas-bot/";
 
     public class PlayerBridge {
-
         @JavascriptInterface
-        public void play(
-                String url,
-                String title,
-                String poster,
-                String playlistJson
-        ) {
+        public void play(String url, String title, String poster, String playlistJson) {
             runOnUiThread(() -> {
+                if (url == null || url.trim().isEmpty()) return;
 
-                if (url == null || url.trim().isEmpty()) {
-                    return;
-                }
-
-                Intent intent = new Intent(
-                        MainActivity.this,
-                        PlayerActivity.class
-                );
-
+                Intent intent = new Intent(MainActivity.this, PlayerActivity.class);
                 intent.putExtra("url", url);
-                intent.putExtra(
-                        "title",
-                        title == null ? "Cinema Plus" : title
-                );
-                intent.putExtra(
-                        "poster",
-                        poster == null ? "" : poster
-                );
-                intent.putExtra(
-                        "playlist",
-                        playlistJson == null ? "[]" : playlistJson
-                );
+                intent.putExtra("title", title == null ? "Cinema Plus" : title);
+                intent.putExtra("poster", poster == null ? "" : poster);
+                intent.putExtra("playlist", playlistJson == null ? "[]" : playlistJson);
 
                 startActivity(intent);
-
-                overridePendingTransition(
-                        android.R.anim.fade_in,
-                        android.R.anim.fade_out
-                );
+                overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
             });
         }
     }
@@ -66,16 +40,12 @@ public class MainActivity extends Activity {
 
         getWindow().setStatusBarColor(Color.rgb(8, 10, 16));
         getWindow().setNavigationBarColor(Color.rgb(8, 10, 16));
-
-        getWindow().addFlags(
-                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
-        );
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
         webView = new WebView(this);
         webView.setBackgroundColor(Color.rgb(8, 10, 16));
 
         WebSettings settings = webView.getSettings();
-
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setDatabaseEnabled(true);
@@ -83,43 +53,27 @@ public class MainActivity extends Activity {
         settings.setAllowFileAccess(true);
         settings.setAllowContentAccess(true);
         settings.setLoadsImagesAutomatically(true);
+        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
 
-        settings.setMixedContentMode(
-                WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-        );
-
-        webView.addJavascriptInterface(
-                new PlayerBridge(),
-                "CinemaNative"
-        );
+        webView.addJavascriptInterface(new PlayerBridge(), "CinemaNative");
 
         webView.setWebViewClient(new WebViewClient() {
-
             @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
-
                 if (url != null && url.startsWith(LIVE_SITE)) {
                     installNativePlayerHook(view);
                 }
             }
 
             @Override
-            public boolean shouldOverrideUrlLoading(
-                    WebView view,
-                    WebResourceRequest request
-            ) {
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
+                String scheme = uri.getScheme() == null ? "" : uri.getScheme();
 
-                String scheme = uri.getScheme() == null
-                        ? ""
-                        : uri.getScheme();
-
-                return !(
-                        scheme.equals("http") ||
+                return !(scheme.equals("http") ||
                         scheme.equals("https") ||
-                        scheme.equals("file")
-                );
+                        scheme.equals("file"));
             }
         });
 
@@ -130,181 +84,133 @@ public class MainActivity extends Activity {
     private void installNativePlayerHook(WebView view) {
 
         String js =
-                "(function(){"
+            "(function(){"
+          + "if(window.__cinemaNativeHook)return;"
+          + "window.__cinemaNativeHook=true;"
 
-                + "if(window.__cinemaNativeHook)return;"
-                + "window.__cinemaNativeHook=true;"
+          + "function muxUrl(value){"
+          + "if(!value)return '';"
+          + "value=String(value).trim();"
+          + "if(/^https?:\\/\\//i.test(value))return value;"
+          + "value=value.replace(/^\\/+|\\/+$/g,'');"
+          + "if(value.indexOf('.m3u8')!==-1)return 'https://stream.mux.com/'+value;"
+          + "return 'https://stream.mux.com/'+value+'.m3u8';"
+          + "}"
 
-                // تحويل روابط Mux
-                + "function muxUrl(value){"
-                + "if(!value)return '';"
-                + "value=String(value).trim();"
-                + "if(/^https?:\\/\\//i.test(value))return value;"
-                + "value=value.replace(/^\\/+|\\/+$/g,'');"
-                + "if(value.indexOf('.m3u8')!==-1)"
-                + "return 'https://stream.mux.com/'+value;"
-                + "return 'https://stream.mux.com/'+value+'.m3u8';"
-                + "}"
+          + "function getPoster(){"
+          + "var v=document.querySelector('#videoPlayer');"
+          + "if(v&&v.poster)return v.poster;"
+          + "var m=document.querySelector('meta[property=\"og:image\"]');"
+          + "if(m&&m.content)return m.content;"
+          + "return '';"
+          + "}"
 
-                // صورة الفيلم أو المسلسل
-                + "function getPoster(){"
-                + "var video=document.querySelector('#videoPlayer');"
-                + "if(video&&video.poster)return video.poster;"
+          + "window.__cinemaEpisodePosters={};"
+          + "window.__cinemaAllSeasonData={};"
+          + "window.__cinemaPendingEpisodePoster='';"
 
-                + "var meta=document.querySelector('meta[property=\"og:image\"]');"
-                + "if(meta&&meta.content)return meta.content;"
+          // التقاط الصور من عناصر الحلقات التي تنشئها صفحة المسلسل
+          + "if(typeof window.createEpisodeElement==='function'&&!window.__cinemaCreatorWrapped){"
+          + "var oldCreate=window.createEpisodeElement;"
+          + "window.createEpisodeElement=function(ep,season){"
+          + "var el=oldCreate.apply(this,arguments);"
+          + "try{"
+          + "var im=el.querySelector('img');"
+          + "var key=season+'-'+ep.episode_number;"
+          + "if(im)window.__cinemaEpisodePosters[key]=im.getAttribute('src')||im.src||'';"
+          + "}catch(e){}"
+          + "return el;"
+          + "};"
+          + "window.__cinemaCreatorWrapped=true;"
+          + "}"
 
-                + "var page=document.querySelector('#moviePage');"
-                + "if(page){"
-                + "var bg=getComputedStyle(page).backgroundImage;"
-                + "var match=bg.match(/url\\([\"']?(.*?)[\"']?\\)/);"
-                + "if(match)return match[1];"
-                + "}"
+          // جلب بيانات وصور جميع المواسم عند فتح صفحة المسلسل
+          + "window.__cinemaAllSeasonPromise=(async function(){"
+          + "try{"
+          + "if(typeof SERIES_ID==='undefined'||typeof API_KEY==='undefined')return;"
+          + "var base='https://api.themoviedb.org/3/tv/'+SERIES_ID;"
+          + "var detail=await fetch(base+'?api_key='+API_KEY+'&language=ar').then(r=>r.json());"
+          + "if(!detail||!detail.seasons)return;"
+          + "for(var s of detail.seasons){"
+          + "if(!s||s.season_number<=0||!s.episode_count)continue;"
+          + "try{"
+          + "var data=await fetch(base+'/season/'+s.season_number+'?api_key='+API_KEY+'&language=ar').then(r=>r.json());"
+          + "if(!data||!data.episodes)continue;"
+          + "window.__cinemaAllSeasonData[s.season_number]=data.episodes;"
+          + "data.episodes.forEach(function(ep){"
+          + "if(ep.still_path){"
+          + "window.__cinemaEpisodePosters[s.season_number+'-'+ep.episode_number]="
+          + "'https://image.tmdb.org/t/p/w300'+ep.still_path;"
+          + "}"
+          + "});"
+          + "}catch(e){}"
+          + "}"
+          + "}catch(e){}"
+          + "})();"
 
-                + "return '';"
-                + "}"
+          // قائمة الحلقات: كل موسم مع حلقاته وصوره وروابطه
+          + "async function episodeList(){"
+          + "try{"
+          + "if(window.__cinemaAllSeasonPromise)await window.__cinemaAllSeasonPromise;"
+          + "if(typeof episodeLinks==='undefined')return '[]';"
+          + "var result=[];"
+          + "Object.keys(episodeLinks).forEach(function(key){"
+          + "var parts=key.split('-');"
+          + "var season=parseInt(parts[0],10);"
+          + "var number=parseInt(parts[1],10);"
+          + "var ep=(window.__cinemaAllSeasonData[season]||[]).find(function(x){return x.episode_number===number;});"
+          + "var poster=window.__cinemaEpisodePosters[key]||'';"
+          + "result.push({"
+          + "season:season,episode:number,"
+          + "title:'الموسم '+season+' - الحلقة '+number,"
+          + "url:muxUrl(episodeLinks[key]),"
+          + "poster:poster,"
+          + "available:!!(episodeLinks[key]&&episodeLinks[key]!=='#')"
+          + "});"
+          + "});"
+          + "return JSON.stringify(result);"
+          + "}catch(e){return '[]';}"
+          + "}"
 
-                // حفظ صور الحلقات التي تُنشأ داخل صفحة المسلسل
-                + "window.__cinemaEpisodePosters={};"
-                + "window.__cinemaPendingEpisodePoster='';"
+          // صورة الحلقة التي ضغط عليها المستخدم
+          + "document.addEventListener('click',function(e){"
+          + "var item=e.target.closest('.episode-item');"
+          + "if(!item)return;"
+          + "var im=item.querySelector('img');"
+          + "if(im)window.__cinemaPendingEpisodePoster=im.currentSrc||im.src||'';"
+          + "},true);"
 
-                + "if(typeof window.createEpisodeElement==='function'"
-                + "&&!window.__cinemaEpisodeCreatorWrapped){"
+          // اعتراض تشغيل الحلقة وفتح المشغل الأصلي للتطبيق
+          + "var oldPlay=window.playEpisode;"
+          + "if(typeof oldPlay==='function'){"
+          + "window.playEpisode=async function(url,title){"
+          + "if(!url||url==='#')return oldPlay.apply(this,arguments);"
+          + "var selectedPoster=window.__cinemaPendingEpisodePoster||getPoster();"
+          + "var list=await episodeList();"
+          + "window.CinemaNative.play(muxUrl(url),title||document.title,selectedPoster,list);"
+          + "window.__cinemaPendingEpisodePoster='';"
+          + "};"
+          + "}"
 
-                + "var originalCreate=window.createEpisodeElement;"
+          // اعتراض زر تشغيل الفيلم
+          + "document.addEventListener('click',function(e){"
+          + "var btn=e.target.closest('#watchNowBtn');"
+          + "if(!btn)return;"
+          + "var params=new URLSearchParams(location.search);"
+          + "var mux=params.get('mux');"
+          + "if(!mux)return;"
+          + "e.preventDefault();e.stopPropagation();e.stopImmediatePropagation();"
+          + "var t=document.querySelector('#videoTitle')||document.querySelector('h1');"
+          + "window.CinemaNative.play(muxUrl(mux),t?t.textContent.trim():document.title,getPoster(),'[]');"
+          + "},true);"
 
-                + "window.createEpisodeElement=function(episode,season){"
-                + "var element=originalCreate.apply(this,arguments);"
-
-                + "try{"
-                + "var image=element.querySelector('img');"
-                + "var number=episode.episode_number;"
-                + "var key=season+'-'+number;"
-
-                + "if(image){"
-                + "window.__cinemaEpisodePosters[key]="
-                + "image.getAttribute('src')||image.src||'';"
-                + "}"
-                + "}catch(error){}"
-
-                + "return element;"
-                + "};"
-
-                + "window.__cinemaEpisodeCreatorWrapped=true;"
-                + "}"
-
-                // التقاط صورة الحلقة عند الضغط عليها
-                + "document.addEventListener('click',function(event){"
-
-                + "var item=event.target.closest('.episode-item');"
-                + "if(!item)return;"
-
-                + "var image=item.querySelector('img');"
-
-                + "if(image){"
-                + "window.__cinemaPendingEpisodePoster="
-                + "image.currentSrc||image.src||'';"
-                + "}"
-
-                + "},true);"
-
-                // إنشاء قائمة الحلقات للمشغل
-                + "function episodeList(){"
-
-                + "try{"
-
-                + "if(typeof episodeLinks==='undefined')return '[]';"
-
-                + "return JSON.stringify("
-                + "Object.keys(episodeLinks)"
-                + ".filter(function(key){"
-                + "return episodeLinks[key]&&episodeLinks[key]!=='#';"
-                + "})"
-
-                + ".map(function(key){"
-
-                + "var parts=key.split('-');"
-                + "var poster=window.__cinemaEpisodePosters[key]||'';"
-
-                + "return {"
-                + "season:parseInt(parts[0],10),"
-                + "episode:parseInt(parts[1],10),"
-                + "title:'الموسم '+parts[0]+' - الحلقة '+parts[1],"
-                + "url:muxUrl(episodeLinks[key]),"
-                + "poster:poster"
-                + "};"
-
-                + "})"
-                + ");"
-
-                + "}catch(error){return '[]';}"
-                + "}"
-
-                // اعتراض تشغيل حلقات المسلسلات
-                + "var oldPlay=window.playEpisode;"
-
-                + "if(typeof oldPlay==='function'){"
-
-                + "window.playEpisode=function(url,title){"
-
-                + "if(!url||url==='#'){"
-                + "return oldPlay.apply(this,arguments);"
-                + "}"
-
-                + "var selectedPoster="
-                + "window.__cinemaPendingEpisodePoster||getPoster();"
-
-                + "window.CinemaNative.play("
-                + "muxUrl(url),"
-                + "title||document.title,"
-                + "selectedPoster,"
-                + "episodeList()"
-                + ");"
-
-                + "window.__cinemaPendingEpisodePoster='';"
-
-                + "};"
-                + "}"
-
-                // اعتراض زر تشغيل الأفلام
-                + "document.addEventListener('click',function(event){"
-
-                + "var button=event.target.closest('#watchNowBtn');"
-                + "if(!button)return;"
-
-                + "var params=new URLSearchParams(location.search);"
-                + "var mux=params.get('mux');"
-                + "if(!mux)return;"
-
-                + "event.preventDefault();"
-                + "event.stopPropagation();"
-                + "event.stopImmediatePropagation();"
-
-                + "var titleElement="
-                + "document.querySelector('#videoTitle')||"
-                + "document.querySelector('h1');"
-
-                + "var title=titleElement"
-                + "?titleElement.textContent.trim()"
-                + ":document.title;"
-
-                + "window.CinemaNative.play("
-                + "muxUrl(mux),"
-                + "title,"
-                + "getPoster(),"
-                + "'[]'"
-                + ");"
-
-                + "},true);"
-
-                + "})();";
+          + "})();";
 
         view.evaluateJavascript(js, null);
     }
 
     @Override
     public void onBackPressed() {
-
         if (webView != null && webView.canGoBack()) {
             webView.goBack();
         } else {
@@ -314,13 +220,11 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-
         if (webView != null) {
             webView.loadUrl("about:blank");
             webView.destroy();
             webView = null;
         }
-
         super.onDestroy();
     }
 }
