@@ -5,7 +5,11 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.content.pm.ActivityInfo;
 import android.content.res.ColorStateList;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.media.AudioManager;
@@ -45,14 +49,26 @@ public class PlayerActivity extends Activity {
     private static final int RED = 0xFFE50914;
     private static final int DARK = 0xFF080A10;
 
+    private static final int I_PLAY = 1;
+    private static final int I_PAUSE = 2;
+    private static final int I_BACK = 3;
+    private static final int I_FORWARD = 4;
+    private static final int I_LOCK = 5;
+    private static final int I_UNLOCK = 6;
+    private static final int I_VOLUME = 7;
+    private static final int I_SETTINGS = 8;
+    private static final int I_EPISODES = 9;
+    private static final int I_FULLSCREEN = 10;
+    private static final int I_CLOSE = 11;
+
     private ExoPlayer player;
     private PlayerView playerView;
 
     private FrameLayout root, lockLayer, episodeSheet;
     private LinearLayout topBar, bottomPanel, centerControls;
 
-    private TextView titleView, playButton, timeView;
-    private TextView lockIndicator;
+    private TextView titleView, timeView;
+    private IconView playIcon, lockIndicator;
     private SeekBar progressBar;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -72,10 +88,7 @@ public class PlayerActivity extends Activity {
 
     private final Runnable fadeLockIndicator = () -> {
         if (locked && lockIndicator != null) {
-            lockIndicator.animate()
-                    .alpha(0.22f)
-                    .setDuration(500)
-                    .start();
+            lockIndicator.animate().alpha(0.20f).setDuration(500).start();
         }
     };
 
@@ -131,7 +144,6 @@ public class PlayerActivity extends Activity {
         );
 
         String mediaUrl = getIntent().getStringExtra("url");
-
         currentTitle = getIntent().getStringExtra("title");
 
         if (currentTitle == null || currentTitle.trim().isEmpty()) {
@@ -165,7 +177,7 @@ public class PlayerActivity extends Activity {
         player.addListener(new Player.Listener() {
             @Override
             public void onIsPlayingChanged(boolean isPlaying) {
-                playButton.setText(isPlaying ? "Ⅱ" : "▶");
+                playIcon.setIcon(isPlaying ? I_PAUSE : I_PLAY);
             }
 
             @Override
@@ -190,9 +202,7 @@ public class PlayerActivity extends Activity {
 
         playerView = new PlayerView(this);
         playerView.setUseController(false);
-        playerView.setResizeMode(
-                AspectRatioFrameLayout.RESIZE_MODE_FIT
-        );
+        playerView.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT);
         playerView.setShowBuffering(PlayerView.SHOW_BUFFERING_ALWAYS);
         playerView.setKeepContentOnPlayerReset(true);
 
@@ -212,33 +222,34 @@ public class PlayerActivity extends Activity {
         topBar.addView(titleView,
                 new LinearLayout.LayoutParams(0, dp(46), 1));
 
-        TextView close = button("✕", 23);
-        close.setOnClickListener(v -> finish());
+        FrameLayout closeBox = iconBox(I_CLOSE, Color.WHITE, 42);
+        closeBox.setOnClickListener(v -> finish());
 
-        topBar.addView(close,
+        topBar.addView(closeBox,
                 new LinearLayout.LayoutParams(dp(48), dp(44)));
 
         root.addView(topBar,
-                new FrameLayout.LayoutParams(
-                        -1, dp(58), Gravity.TOP
-                ));
+                new FrameLayout.LayoutParams(-1, dp(58), Gravity.TOP));
 
         centerControls = new LinearLayout(this);
         centerControls.setGravity(Gravity.CENTER);
         centerControls.setOrientation(LinearLayout.HORIZONTAL);
 
-        TextView rewind = centerButton("↶\n10", 21);
+        FrameLayout rewind = seekButton(false);
         rewind.setOnClickListener(v -> {
             seek(-10000);
             resetHideTimer();
         });
 
-        playButton = centerButton("▶", 32);
-        playButton.setBackground(round(RED, dp(50)));
-        playButton.setTextColor(Color.WHITE);
-        playButton.setElevation(dp(8));
+        FrameLayout playBox = new FrameLayout(this);
+        playBox.setBackground(round(RED, dp(50)));
+        playBox.setElevation(dp(8));
 
-        playButton.setOnClickListener(v -> {
+        playIcon = new IconView(this, I_PLAY, Color.WHITE);
+        playBox.addView(playIcon,
+                new FrameLayout.LayoutParams(-1, -1));
+
+        playBox.setOnClickListener(v -> {
             if (player != null) {
                 if (player.isPlaying()) player.pause();
                 else player.play();
@@ -246,7 +257,7 @@ public class PlayerActivity extends Activity {
             resetHideTimer();
         });
 
-        TextView forward = centerButton("↷\n10", 21);
+        FrameLayout forward = seekButton(true);
         forward.setOnClickListener(v -> {
             seek(10000);
             resetHideTimer();
@@ -258,15 +269,13 @@ public class PlayerActivity extends Activity {
         LinearLayout.LayoutParams playParams =
                 new LinearLayout.LayoutParams(dp(78), dp(78));
         playParams.setMargins(dp(22), 0, dp(22), 0);
-        centerControls.addView(playButton, playParams);
+        centerControls.addView(playBox, playParams);
 
         centerControls.addView(forward,
                 new LinearLayout.LayoutParams(dp(78), dp(76)));
 
         root.addView(centerControls,
-                new FrameLayout.LayoutParams(
-                        -2, dp(100), Gravity.CENTER
-                ));
+                new FrameLayout.LayoutParams(-2, dp(100), Gravity.CENTER));
 
         bottomPanel = new LinearLayout(this);
         bottomPanel.setOrientation(LinearLayout.VERTICAL);
@@ -285,12 +294,10 @@ public class PlayerActivity extends Activity {
 
         progressBar = new SeekBar(this);
         progressBar.setMax(1000);
-        progressBar.setProgressTintList(
-                ColorStateList.valueOf(RED));
+        progressBar.setProgressTintList(ColorStateList.valueOf(RED));
         progressBar.setProgressBackgroundTintList(
                 ColorStateList.valueOf(0x66FFFFFF));
-        progressBar.setThumbTintList(
-                ColorStateList.valueOf(0xFFFF3344));
+        progressBar.setThumbTintList(ColorStateList.valueOf(0xFFFF3344));
 
         seekRow.addView(progressBar,
                 new LinearLayout.LayoutParams(0, dp(34), 1));
@@ -330,32 +337,32 @@ public class PlayerActivity extends Activity {
         actions.setGravity(Gravity.CENTER);
         actions.setOrientation(LinearLayout.HORIZONTAL);
 
-        LinearLayout lock = bottomButton("▣", "قفل");
+        LinearLayout lock = bottomButton(I_LOCK, "قفل");
         lock.setOnClickListener(v -> enableLock());
         addAction(actions, lock);
 
-        LinearLayout volume = bottomButton("◖))", "الصوت");
+        LinearLayout volume = bottomButton(I_VOLUME, "الصوت");
         volume.setOnClickListener(v -> {
             showVolumeDialog();
             resetHideTimer();
         });
         addAction(actions, volume);
 
-        LinearLayout quality = bottomButton("⚙", "الجودة");
+        LinearLayout quality = bottomButton(I_SETTINGS, "الجودة");
         quality.setOnClickListener(v -> {
             showQualityDialog();
             resetHideTimer();
         });
         addAction(actions, quality);
 
-        LinearLayout episodesButton = bottomButton("▤", "الحلقات");
+        LinearLayout episodesButton = bottomButton(I_EPISODES, "الحلقات");
         episodesButton.setOnClickListener(v -> showEpisodesSheet());
         if (episodes.length() == 0) {
             episodesButton.setVisibility(View.GONE);
         }
         addAction(actions, episodesButton);
 
-        LinearLayout fullscreen = bottomButton("⛶", "ملء الشاشة");
+        LinearLayout fullscreen = bottomButton(I_FULLSCREEN, "ملء الشاشة");
         fullscreen.setOnClickListener(v -> {
             setImmersive();
             resetHideTimer();
@@ -365,9 +372,7 @@ public class PlayerActivity extends Activity {
         bottomPanel.addView(actions);
 
         root.addView(bottomPanel,
-                new FrameLayout.LayoutParams(
-                        -1, -2, Gravity.BOTTOM
-                ));
+                new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
 
         buildEpisodeSheet();
         buildLockLayer();
@@ -375,11 +380,36 @@ public class PlayerActivity extends Activity {
         setContentView(root);
     }
 
+    private FrameLayout seekButton(boolean forward) {
+        FrameLayout box = new FrameLayout(this);
+
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setGravity(Gravity.CENTER);
+
+        IconView arrow = new IconView(
+                this, forward ? I_FORWARD : I_BACK, Color.WHITE);
+
+        content.addView(arrow,
+                new LinearLayout.LayoutParams(dp(42), dp(40)));
+
+        TextView seconds = text("10", 11, Color.WHITE, true);
+        seconds.setGravity(Gravity.CENTER);
+
+        content.addView(seconds,
+                new LinearLayout.LayoutParams(-1, dp(18)));
+
+        box.addView(content,
+                new FrameLayout.LayoutParams(-1, -1));
+
+        return box;
+    }
+
     private void buildEpisodeSheet() {
         episodeSheet = new FrameLayout(this);
         episodeSheet.setVisibility(View.GONE);
         episodeSheet.setBackground(round(0xF0151924, dp(20)));
-        episodeSheet.setElevation(dp(18));
+        episodeSheet.setElevation(dp(18)));
 
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
@@ -418,9 +448,9 @@ public class PlayerActivity extends Activity {
         lockLayer.setVisibility(View.GONE);
         lockLayer.setClickable(false);
 
-        lockIndicator = button("🔒", 21);
-        lockIndicator.setGravity(Gravity.CENTER);
+        lockIndicator = new IconView(this, I_LOCK, Color.WHITE);
         lockIndicator.setBackground(round(0xCC151923, dp(24)));
+        lockIndicator.setPadding(dp(11), dp(11), dp(11), dp(11));
         lockIndicator.setOnClickListener(v -> disableLock());
 
         FrameLayout.LayoutParams params =
@@ -428,8 +458,8 @@ public class PlayerActivity extends Activity {
                         dp(46), dp(46),
                         Gravity.TOP | Gravity.LEFT
                 );
-
         params.setMargins(dp(14), dp(14), 0, 0);
+
         lockLayer.addView(lockIndicator, params);
 
         root.addView(lockLayer,
@@ -611,11 +641,8 @@ public class PlayerActivity extends Activity {
                         }
                     }
 
-                    @Override
-                    public void onStartTrackingTouch(SeekBar s) {}
-
-                    @Override
-                    public void onStopTrackingTouch(SeekBar s) {}
+                    @Override public void onStartTrackingTouch(SeekBar s) {}
+                    @Override public void onStopTrackingTouch(SeekBar s) {}
                 });
     }
 
@@ -669,19 +696,13 @@ public class PlayerActivity extends Activity {
         centerControls.animate().alpha(show ? 1f : 0f).setDuration(180).start();
         bottomPanel.animate().alpha(show ? 1f : 0f).setDuration(180).start();
 
-        if (show) {
-            resetHideTimer();
-        } else {
-            handler.removeCallbacks(hideRunnable);
-        }
+        if (show) resetHideTimer();
+        else handler.removeCallbacks(hideRunnable);
     }
 
     private void resetHideTimer() {
         handler.removeCallbacks(hideRunnable);
-
-        if (!locked) {
-            handler.postDelayed(hideRunnable, 4500);
-        }
+        if (!locked) handler.postDelayed(hideRunnable, 4500);
     }
 
     private void addAction(LinearLayout parent, LinearLayout action) {
@@ -689,20 +710,19 @@ public class PlayerActivity extends Activity {
                 new LinearLayout.LayoutParams(0, dp(54), 1));
     }
 
-    private LinearLayout bottomButton(String symbol, String label) {
+    private LinearLayout bottomButton(int iconType, String label) {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setGravity(Gravity.CENTER);
         box.setBackgroundColor(Color.TRANSPARENT);
 
-        TextView icon = text(symbol, 23, 0xFFFF3344, true);
-        icon.setGravity(Gravity.CENTER);
+        IconView icon = new IconView(this, iconType, 0xFFFF3344);
 
         TextView caption = text(label, 10, Color.WHITE, false);
         caption.setGravity(Gravity.CENTER);
 
         box.addView(icon,
-                new LinearLayout.LayoutParams(-1, dp(30)));
+                new LinearLayout.LayoutParams(-1, dp(32)));
         box.addView(caption,
                 new LinearLayout.LayoutParams(-1, dp(20)));
 
@@ -711,11 +731,14 @@ public class PlayerActivity extends Activity {
         return box;
     }
 
-    private TextView centerButton(String symbol, int size) {
-        TextView t = button(symbol, size);
-        t.setBackgroundColor(Color.TRANSPARENT);
-        t.setTextColor(Color.WHITE);
-        return t;
+    private FrameLayout iconBox(int iconType, int color, int size) {
+        FrameLayout box = new FrameLayout(this);
+        IconView icon = new IconView(this, iconType, color);
+
+        box.addView(icon,
+                new FrameLayout.LayoutParams(-1, -1));
+
+        return box;
     }
 
     private TextView text(
@@ -773,34 +796,33 @@ public class PlayerActivity extends Activity {
                 5894 | 1024 | 512 | 4096);
     }
 
-    private boolean isInsideVisibleView(
-            View view, float x, float y) {
-
+    private boolean isInsideView(View view, float x, float y) {
         if (view == null || view.getVisibility() != View.VISIBLE) {
             return false;
         }
 
         int[] location = new int[2];
-        view.getLocationOnScreen(location);
-
         int[] rootLocation = new int[2];
+
+        view.getLocationOnScreen(location);
         root.getLocationOnScreen(rootLocation);
 
         float left = location[0] - rootLocation[0];
         float top = location[1] - rootLocation[1];
 
-        return x >= left &&
-                x <= left + view.getWidth() &&
-                y >= top &&
-                y <= top + view.getHeight();
+        return x >= left && x <= left + view.getWidth()
+                && y >= top && y <= top + view.getHeight();
     }
 
-    private boolean isControlArea(float x, float y) {
-        return isInsideVisibleView(topBar, x, y)
-                || isInsideVisibleView(centerControls, x, y)
-                || isInsideVisibleView(bottomPanel, x, y)
-                || isInsideVisibleView(episodeSheet, x, y)
-                || isInsideVisibleView(lockIndicator, x, y);
+    private boolean isInsideEpisodeSheet(float x, float y) {
+        return isInsideView(episodeSheet, x, y);
+    }
+
+    private boolean isInsideControls(float x, float y) {
+        return isInsideView(topBar, x, y)
+                || isInsideView(centerControls, x, y)
+                || isInsideView(bottomPanel, x, y)
+                || isInsideView(lockIndicator, x, y);
     }
 
     @Override
@@ -813,7 +835,6 @@ public class PlayerActivity extends Activity {
         }
 
         if (event.getAction() == MotionEvent.ACTION_UP) {
-
             float dx = Math.abs(event.getX() - touchDownX);
             float dy = Math.abs(event.getY() - touchDownY);
 
@@ -825,10 +846,20 @@ public class PlayerActivity extends Activity {
                     dy < dp(18) &&
                     duration < 500;
 
+            if (isTap && episodeSheet != null
+                    && episodeSheet.getVisibility() == View.VISIBLE
+                    && !isInsideEpisodeSheet(event.getX(), event.getY())) {
+
+                episodeSheet.setVisibility(View.GONE);
+                showControls(true);
+
+                return true;
+            }
+
             if (isTap &&
                     !locked &&
                     episodeSheet.getVisibility() != View.VISIBLE &&
-                    !isControlArea(event.getX(), event.getY())) {
+                    !isInsideControls(event.getX(), event.getY())) {
 
                 showControls(!controlsVisible());
             }
@@ -878,5 +909,149 @@ public class PlayerActivity extends Activity {
         }
 
         super.onDestroy();
+    }
+
+    // رسم الأيقونات مباشرة داخل التطبيق بدون صور أو إيموجي.
+    private class IconView extends View {
+
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private int iconType;
+        private int iconColor;
+
+        IconView(Context context, int type, int color) {
+            super(context);
+            iconType = type;
+            iconColor = color;
+            setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+        }
+
+        void setIcon(int type) {
+            iconType = type;
+            invalidate();
+        }
+
+        private void line(Canvas c, float x1, float y1, float x2, float y2) {
+            c.drawLine(x1, y1, x2, y2, paint);
+        }
+
+        private void circle(Canvas c, float x, float y, float r) {
+            c.drawCircle(x, y, r, paint);
+        }
+
+        private void arc(Canvas c, float l, float t, float r, float b,
+                         float start, float sweep) {
+            c.drawArc(new RectF(l, t, r, b), start, sweep, false, paint);
+        }
+
+        private void path(Canvas c, float... points) {
+            Path p = new Path();
+            p.moveTo(points[0], points[1]);
+            for (int i = 2; i < points.length; i += 2) {
+                p.lineTo(points[i], points[i + 1]);
+            }
+            c.drawPath(p, paint);
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+
+            float side = Math.min(getWidth(), getHeight());
+            if (side <= 0) return;
+
+            canvas.save();
+            canvas.translate(
+                    (getWidth() - side) / 2f,
+                    (getHeight() - side) / 2f
+            );
+            canvas.scale(side / 48f, side / 48f);
+
+            paint.setColor(iconColor);
+            paint.setStrokeWidth(2.7f);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeJoin(Paint.Join.ROUND);
+            paint.setStyle(Paint.Style.STROKE);
+
+            switch (iconType) {
+
+                case I_PLAY:
+                    paint.setStyle(Paint.Style.FILL);
+                    path(canvas, 17, 11, 17, 37, 36, 24, 17, 11);
+                    break;
+
+                case I_PAUSE:
+                    paint.setStyle(Paint.Style.FILL);
+                    canvas.drawRoundRect(13, 11, 20, 37, 2, 2, paint);
+                    canvas.drawRoundRect(28, 11, 35, 37, 2, 2, paint);
+                    break;
+
+                case I_BACK:
+                    arc(canvas, 9, 8, 39, 39, 205, 275);
+                    path(canvas, 8, 10, 8, 20, 18, 19);
+                    break;
+
+                case I_FORWARD:
+                    arc(canvas, 9, 8, 39, 39, -25, 275);
+                    path(canvas, 40, 10, 40, 20, 30, 19);
+                    break;
+
+                case I_LOCK:
+                    paint.setStyle(Paint.Style.STROKE);
+                    canvas.drawRoundRect(11, 21, 37, 40, 3, 3, paint);
+                    arc(canvas, 15, 7, 33, 30, 180, 180);
+                    line(canvas, 24, 27, 24, 33);
+                    circle(canvas, 24, 27, 1.4f);
+                    break;
+
+                case I_UNLOCK:
+                    canvas.drawRoundRect(11, 21, 37, 40, 3, 3, paint);
+                    arc(canvas, 15, 7, 33, 30, 180, 125);
+                    line(canvas, 24, 27, 24, 33);
+                    break;
+
+                case I_VOLUME:
+                    path(canvas, 8, 19, 16, 19, 26, 11,
+                            26, 37, 16, 29, 8, 29, 8, 19);
+                    arc(canvas, 19, 13, 37, 35, -65, 130);
+                    arc(canvas, 19, 7, 43, 41, -65, 130);
+                    break;
+
+                case I_SETTINGS:
+                    circle(canvas, 24, 24, 6);
+                    for (int i = 0; i < 8; i++) {
+                        canvas.save();
+                        canvas.rotate(i * 45, 24, 24);
+                        line(canvas, 24, 5, 24, 11);
+                        line(canvas, 24, 37, 24, 43);
+                        canvas.restore();
+                    }
+                    break;
+
+                case I_EPISODES:
+                    canvas.drawRoundRect(8, 8, 40, 40, 4, 4, paint);
+                    line(canvas, 16, 17, 33, 17);
+                    line(canvas, 16, 24, 33, 24);
+                    line(canvas, 16, 31, 29, 31);
+                    break;
+
+                case I_FULLSCREEN:
+                    line(canvas, 8, 18, 8, 8);
+                    line(canvas, 8, 8, 18, 8);
+                    line(canvas, 30, 8, 40, 8);
+                    line(canvas, 40, 8, 40, 18);
+                    line(canvas, 8, 30, 8, 40);
+                    line(canvas, 8, 40, 18, 40);
+                    line(canvas, 30, 40, 40, 40);
+                    line(canvas, 40, 30, 40, 40);
+                    break;
+
+                case I_CLOSE:
+                    line(canvas, 15, 15, 33, 33);
+                    line(canvas, 33, 15, 15, 33);
+                    break;
+            }
+
+            canvas.restore();
+        }
     }
 }
