@@ -136,7 +136,9 @@ public class PlayerActivity extends Activity {
 
         String mediaUrl = getIntent().getStringExtra("url");
         currentTitle = getIntent().getStringExtra("title");
-        if (currentTitle == null || currentTitle.trim().isEmpty()) currentTitle = "Cinema Plus";
+        if (currentTitle == null || currentTitle.trim().isEmpty()) {
+            currentTitle = "Cinema Plus";
+        }
 
         try {
             episodes = new JSONArray(getIntent().getStringExtra("playlist") == null
@@ -234,7 +236,10 @@ public class PlayerActivity extends Activity {
         centerControls.setGravity(Gravity.CENTER);
 
         FrameLayout rewind = seekButton(false);
-        rewind.setOnClickListener(v -> { seek(-10000); resetHideTimer(); });
+        rewind.setOnClickListener(v -> {
+            seek(-10000);
+            resetHideTimer();
+        });
 
         FrameLayout playBox = new FrameLayout(this);
         playBox.setBackground(round(RED, dp(50)));
@@ -251,7 +256,10 @@ public class PlayerActivity extends Activity {
         });
 
         FrameLayout forward = seekButton(true);
-        forward.setOnClickListener(v -> { seek(10000); resetHideTimer(); });
+        forward.setOnClickListener(v -> {
+            seek(10000);
+            resetHideTimer();
+        });
 
         centerControls.addView(rewind, new LinearLayout.LayoutParams(dp(78), dp(76)));
         LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(dp(78), dp(78));
@@ -283,16 +291,23 @@ public class PlayerActivity extends Activity {
         bottomPanel.addView(seekRow);
 
         progressBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override public void onStartTrackingTouch(SeekBar s) {
+            @Override
+            public void onStartTrackingTouch(SeekBar s) {
                 userSeeking = true;
                 handler.removeCallbacks(hideRunnable);
             }
-            @Override public void onStopTrackingTouch(SeekBar s) {
-                if (player != null && player.getDuration() > 0) player.seekTo(s.getProgress());
+
+            @Override
+            public void onStopTrackingTouch(SeekBar s) {
+                if (player != null && player.getDuration() > 0) {
+                    player.seekTo(s.getProgress());
+                }
                 userSeeking = false;
                 resetHideTimer();
             }
-            @Override public void onProgressChanged(SeekBar s, int p, boolean user) {
+
+            @Override
+            public void onProgressChanged(SeekBar s, int p, boolean user) {
                 if (user && player != null) {
                     timeView.setText(formatTime(p) + " / " + formatTime(player.getDuration()));
                 }
@@ -320,7 +335,10 @@ public class PlayerActivity extends Activity {
         addAction(actions, eps);
 
         LinearLayout fullscreen = bottomButton(I_FULLSCREEN, "الشاشة");
-        fullscreen.setOnClickListener(v -> { setImmersive(); resetHideTimer(); });
+        fullscreen.setOnClickListener(v -> {
+            setImmersive();
+            resetHideTimer();
+        });
         addAction(actions, fullscreen);
 
         bottomPanel.addView(actions);
@@ -332,6 +350,7 @@ public class PlayerActivity extends Activity {
         setContentView(root);
     }
 
+    // تعريف واحد فقط للدالة؛ تم حذف التعريف المكرر الذي تسبب بفشل البناء.
     private FrameLayout seekButton(boolean forward) {
         FrameLayout box = new FrameLayout(this);
 
@@ -480,7 +499,9 @@ public class PlayerActivity extends Activity {
 
             card.addView(image, new LinearLayout.LayoutParams(dp(164), dp(96)));
 
-            if (!imageUrl.isEmpty()) PosterCache.load(this, imageUrl, image);
+            if (!imageUrl.isEmpty()) {
+                PosterCache.load(this, imageUrl, image);
+            }
 
             TextView label = text(title, 12, Color.WHITE, true);
             label.setMaxLines(2);
@@ -596,19 +617,26 @@ public class PlayerActivity extends Activity {
 
         AlertDialog dialog = new AlertDialog.Builder(this).create();
         dialog.setView(panel);
-        dialog.getWindow();
         dialog.show();
+
         if (dialog.getWindow() != null) {
             dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
             dialog.getWindow().setLayout(dp(340), -2);
         }
 
         bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override public void onProgressChanged(SeekBar s, int value, boolean user) {
-                if (user) audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, value, 0);
+            @Override
+            public void onProgressChanged(SeekBar s, int value, boolean user) {
+                if (user) {
+                    audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, value, 0);
+                }
             }
-            @Override public void onStartTrackingTouch(SeekBar s) {}
-            @Override public void onStopTrackingTouch(SeekBar s) {}
+
+            @Override
+            public void onStartTrackingTouch(SeekBar s) {}
+
+            @Override
+            public void onStopTrackingTouch(SeekBar s) {}
         });
 
         resetHideTimer();
@@ -714,23 +742,6 @@ public class PlayerActivity extends Activity {
         if (bold) t.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         t.setGravity(Gravity.CENTER_VERTICAL);
         return t;
-    }
-
-    private FrameLayout seekButton(boolean forward) {
-        FrameLayout box = new FrameLayout(this);
-        LinearLayout content = new LinearLayout(this);
-        content.setOrientation(LinearLayout.VERTICAL);
-        content.setGravity(Gravity.CENTER);
-
-        IconView arrow = new IconView(this, forward ? I_FORWARD : I_BACK, Color.WHITE);
-        content.addView(arrow, new LinearLayout.LayoutParams(dp(42), dp(40)));
-
-        TextView seconds = text("10", 11, Color.WHITE, true);
-        seconds.setGravity(Gravity.CENTER);
-        content.addView(seconds, new LinearLayout.LayoutParams(-1, dp(18)));
-
-        box.addView(content, new FrameLayout.LayoutParams(-1, -1));
-        return box;
     }
 
     private GradientDrawable round(int color, int radius) {
@@ -883,7 +894,9 @@ public class PlayerActivity extends Activity {
         private void path(Canvas c, float... p) {
             Path path = new Path();
             path.moveTo(p[0], p[1]);
-            for (int i = 2; i < p.length; i += 2) path.lineTo(p[i], p[i + 1]);
+            for (int i = 2; i < p.length; i += 2) {
+                path.lineTo(p[i], p[i + 1]);
+            }
             c.drawPath(path, paint);
         }
 
