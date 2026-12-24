@@ -409,7 +409,7 @@ public class PlayerActivity extends Activity {
         episodeSheet = new FrameLayout(this);
         episodeSheet.setVisibility(View.GONE);
         episodeSheet.setBackground(round(0xF0151924, dp(20)));
-        episodeSheet.setElevation(dp(18)));
+        episodeSheet.setElevation(dp(18));
 
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
