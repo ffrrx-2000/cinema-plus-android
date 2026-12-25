@@ -118,6 +118,12 @@ public class MainActivity extends Activity {
         old.animate().alpha(0f).setDuration(350).withEndAction(() -> old.setVisibility(View.GONE));
     }
 
+    private static final String ACCOUNT_HOOK =
+            "window.openAccountPanel=function(){"
+            + "function g(k){return JSON.parse(localStorage.getItem(k)||'[]');}"
+            + "window.CinemaNative.openAccount(JSON.stringify({favorites:g('favorites'),"
+            + "watchLater:g('watchLater'),watchHistory:g('watchHistory')}));};";
+
     public class PlayerBridge {
         @JavascriptInterface
         public void openAccount(String library) {
@@ -173,11 +179,7 @@ public class MainActivity extends Activity {
                 if (url != null && url.startsWith(LIVE_SITE)) {
                     installNativePlayerHook(view);
                     // زر الحساب يفتح الصفحة الأصلية
-                    view.evaluateJavascript(
-                            "window.openAccountPanel=function(){"
-                            + "function g(k){return JSON.parse(localStorage.getItem(k)||'[]');}"
-                            + "window.CinemaNative.openAccount(JSON.stringify({favorites:g('favorites'),"
-                            + "watchLater:g('watchLater'),watchHistory:g('watchHistory')}));};", null);
+                    view.evaluateJavascript(ACCOUNT_HOOK, null);
                 }
             }
 
@@ -194,6 +196,12 @@ public class MainActivity extends Activity {
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
                 String scheme = uri.getScheme() == null ? "" : uri.getScheme();
+
+                // زر "حسابي" في الشريط السفلي
+                if ("go:1460".equals(uri.toString())) {
+                    view.evaluateJavascript(ACCOUNT_HOOK + "window.openAccountPanel();", null);
+                    return true;
+                }
 
                 // صفحة تفاصيل الفيلم الأصلية
                 if (uri.toString().startsWith(LIVE_SITE + "movie.html")) {
