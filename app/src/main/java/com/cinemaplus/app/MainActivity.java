@@ -8,6 +8,16 @@ import android.net.Uri;
 import android.content.Intent;
 import android.graphics.Color;
 import android.view.WindowManager;
+import android.view.View;
+import android.view.Gravity;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.ProgressBar;
+import android.widget.TextView;
+import android.os.Handler;
+import android.os.Looper;
+import android.content.res.ColorStateList;
+import android.graphics.drawable.GradientDrawable;
 
 public class MainActivity extends Activity {
 
@@ -15,6 +25,98 @@ public class MainActivity extends Activity {
 
     private static final String LIVE_SITE =
             "https://ffrrx-2000.github.io/cinema-plas-bot/";
+
+    // شاشة البداية
+    private static final int SPLASH_COLOR = Color.rgb(20, 23, 54);
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private FrameLayout splash;
+    private ProgressBar spinner;
+    private TextView retry;
+    private boolean loadFailed;
+    private int checks;
+
+    private void createSplash(FrameLayout root) {
+        float density = getResources().getDisplayMetrics().density;
+        int width = getResources().getDisplayMetrics().widthPixels;
+
+        splash = new FrameLayout(this);
+        splash.setBackgroundColor(SPLASH_COLOR);
+        splash.setClickable(true);
+
+        ImageView logo = new ImageView(this);
+        logo.setImageResource(R.drawable.cinema_logo);
+        splash.addView(logo, new FrameLayout.LayoutParams(width, width, Gravity.CENTER));
+
+        // دمج أطراف الصورة مع الخلفية
+        int clear = SPLASH_COLOR & 0x00FFFFFF;
+        GradientDrawable fade = new GradientDrawable();
+        fade.setGradientType(GradientDrawable.RADIAL_GRADIENT);
+        fade.setGradientRadius(width / 2f);
+        fade.setColors(new int[]{clear, clear, clear, SPLASH_COLOR});
+        View edges = new View(this);
+        edges.setBackground(fade);
+        splash.addView(edges, new FrameLayout.LayoutParams(width, width, Gravity.CENTER));
+
+        int size = (int) (42 * density);
+        FrameLayout.LayoutParams bottom = new FrameLayout.LayoutParams(
+                size, size, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        bottom.bottomMargin = (int) (90 * density);
+        spinner = new ProgressBar(this);
+        spinner.setIndeterminateTintList(ColorStateList.valueOf(Color.rgb(229, 9, 20)));
+        splash.addView(spinner, bottom);
+
+        retry = new TextView(this);
+        retry.setText("لا يوجد اتصال. اضغط للمحاولة مرة أخرى");
+        retry.setTextColor(Color.WHITE);
+        retry.setTextSize(16);
+        retry.setGravity(Gravity.CENTER);
+        retry.setVisibility(View.GONE);
+        FrameLayout.LayoutParams message = new FrameLayout.LayoutParams(
+                -1, (int) (60 * density), Gravity.BOTTOM);
+        message.bottomMargin = (int) (80 * density);
+        splash.addView(retry, message);
+
+        retry.setOnClickListener(v -> {
+            loadFailed = false;
+            retry.setVisibility(View.GONE);
+            spinner.setVisibility(View.VISIBLE);
+            webView.loadUrl(LIVE_SITE);
+            waitForContent();
+        });
+
+        root.addView(splash, new FrameLayout.LayoutParams(-1, -1));
+    }
+
+    // تفحص كل ربع ثانية هل ظهرت بطاقات الأفلام
+    private void waitForContent() {
+        handler.removeCallbacksAndMessages(null);
+        checks = 0;
+        handler.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (webView == null || splash == null || loadFailed) return;
+                // بعد 15 ثانية تقريباً تفتح الصفحة في كل الأحوال
+                if (++checks > 60) {
+                    hideSplash();
+                    return;
+                }
+                final Runnable again = this;
+                webView.evaluateJavascript(
+                        "document.querySelector('.card-wrapper')!==null", found -> {
+                            if (splash == null || loadFailed) return;
+                            if ("true".equals(found)) hideSplash();
+                            else handler.postDelayed(again, 250);
+                        });
+            }
+        }, 1200);
+    }
+
+    private void hideSplash() {
+        if (splash == null) return;
+        final View old = splash;
+        splash = null;
+        old.animate().alpha(0f).setDuration(350).withEndAction(() -> old.setVisibility(View.GONE));
+    }
 
     public class PlayerBridge {
         @JavascriptInterface
@@ -67,6 +169,15 @@ public class MainActivity extends Activity {
             }
 
             @Override
+            public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                if (splash != null && request.isForMainFrame()) {
+                    loadFailed = true;
+                    spinner.setVisibility(View.GONE);
+                    retry.setVisibility(View.VISIBLE);
+                }
+            }
+
+            @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
                 String scheme = uri.getScheme() == null ? "" : uri.getScheme();
@@ -89,8 +200,12 @@ public class MainActivity extends Activity {
             }
         });
 
-        setContentView(webView);
+        FrameLayout root = new FrameLayout(this);
+        root.addView(webView, new FrameLayout.LayoutParams(-1, -1));
+        createSplash(root);
+        setContentView(root);
         webView.loadUrl(LIVE_SITE);
+        waitForContent();
     }
 
     private void installNativePlayerHook(WebView view) {
@@ -240,6 +355,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        handler.removeCallbacksAndMessages(null);
         if (webView != null) {
             webView.loadUrl("about:blank");
             webView.destroy();
