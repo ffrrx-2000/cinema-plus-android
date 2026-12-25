@@ -69,50 +69,28 @@ public class MainActivity extends Activity {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
-                if (!request.isForMainFrame()) return false;
-                if (openNativeMovie(uri)) return true;
                 String scheme = uri.getScheme() == null ? "" : uri.getScheme();
-                return !(scheme.equals("http") || scheme.equals("https") || scheme.equals("file"));
-            }
 
-            @Override
-            public boolean shouldOverrideUrlLoading(WebView view, String url) {
-                Uri uri = Uri.parse(url);
-                if (openNativeMovie(uri)) return true;
-                String scheme = uri.getScheme() == null ? "" : uri.getScheme();
-                return !(scheme.equals("http") || scheme.equals("https") || scheme.equals("file"));
+                // صفحة تفاصيل الفيلم الأصلية
+                if (uri.toString().startsWith(LIVE_SITE + "movie.html")) {
+                    String id = uri.getQueryParameter("tmdb");
+                    if (id != null && id.matches("\\d+")) {
+                        startActivityForResult(
+                                new Intent(MainActivity.this, MovieDetailsActivity.class)
+                                        .putExtra("tmdb", id)
+                                        .putExtra("mux", uri.getQueryParameter("mux")), 1);
+                        return true;
+                    }
+                }
+
+                return !(scheme.equals("http") ||
+                        scheme.equals("https") ||
+                        scheme.equals("file"));
             }
         });
 
         setContentView(webView);
         webView.loadUrl(LIVE_SITE);
-    }
-
-
-    private boolean openNativeMovie(Uri uri) {
-        if (uri == null) return false;
-        String scheme = uri.getScheme() == null ? "" : uri.getScheme();
-        String movieId = null;
-        String muxId = uri.getQueryParameter("mux");
-
-        // Existing recommendation links use go:TMDB_ID.
-        if ("go".equalsIgnoreCase(scheme)) {
-            movieId = uri.getSchemeSpecificPart();
-            if (movieId != null) movieId = movieId.replaceAll("[^0-9]", "");
-        } else {
-            String path = uri.getPath() == null ? "" : uri.getPath();
-            if (path.endsWith("/movie.html") || path.equals("movie.html")) {
-                movieId = uri.getQueryParameter("tmdb");
-            }
-        }
-
-        if (movieId == null || movieId.trim().isEmpty()) return false;
-        Intent intent = new Intent(MainActivity.this, MovieDetailsActivity.class);
-        intent.putExtra("tmdb", movieId);
-        intent.putExtra("mux", muxId);
-        startActivity(intent);
-        overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
-        return true;
     }
 
     private void installNativePlayerHook(WebView view) {
@@ -241,6 +219,14 @@ public class MainActivity extends Activity {
           + "})();";
 
         view.evaluateJavascript(js, null);
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (webView != null && data != null && data.getStringExtra("js") != null) {
+            webView.evaluateJavascript(data.getStringExtra("js"), null);
+        }
     }
 
     @Override
