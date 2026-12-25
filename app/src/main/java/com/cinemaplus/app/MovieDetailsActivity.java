@@ -10,6 +10,13 @@ import android.os.Bundle;
 import android.view.*;
 import android.widget.*;
 
+import com.google.firebase.auth.FirebaseAuth;
+import com.google.firebase.auth.FirebaseUser;
+import com.google.firebase.firestore.DocumentReference;
+import com.google.firebase.firestore.FieldValue;
+import com.google.firebase.firestore.FirebaseFirestore;
+import com.google.firebase.firestore.SetOptions;
+
 import org.json.*;
 
 import java.io.*;
@@ -166,13 +173,23 @@ public class MovieDetailsActivity extends Activity {
         actions.setGravity(Gravity.CENTER);
         Icon heart = new Icon(Icon.HEART);
         actions.addView(action(heart, "أعجبني", v -> {
-            save("favorites", "تمت الإضافة إلى المفضلة");
-            heart.fill(RED);
+            if (heart.filled) {
+                remove("favorites");
+                heart.outline();
+            } else {
+                save("favorites", "تمت الإضافة إلى المفضلة");
+                heart.fill(RED);
+            }
         }), weight());
         Icon mark = new Icon(Icon.BOOKMARK);
         actions.addView(action(mark, "لاحقاً", v -> {
-            save("watchLater", "تمت الإضافة للمشاهدة لاحقاً");
-            mark.fill(Color.WHITE);
+            if (mark.filled) {
+                remove("watchLater");
+                mark.outline();
+            } else {
+                save("watchLater", "تمت الإضافة للمشاهدة لاحقاً");
+                mark.fill(Color.WHITE);
+            }
         }), weight());
         TextView watch = text("شاهد الآن", 17, Color.WHITE);
         Icon triangle = new Icon(Icon.PLAY);
@@ -190,6 +207,12 @@ public class MovieDetailsActivity extends Activity {
             else toast("لا يوجد إعلان");
         }), weight());
         page.addView(actions, margins(-1, -2, 18));
+        if (cloud() != null) {
+            cloud().get().addOnSuccessListener(saved -> {
+                if (saved.contains("favorites." + id)) heart.fill(RED);
+                if (saved.contains("watchLater." + id)) mark.fill(Color.WHITE);
+            });
+        }
 
         // التصنيف العمري والقصة
         LinearLayout story = new LinearLayout(this);
@@ -293,6 +316,14 @@ public class MovieDetailsActivity extends Activity {
                     .put("poster", poster).put("backdrop", backdrop)
                     .put("year", year).put("rating", rating)
                     .put("watchedAt", now());
+            if (cloud() != null) {
+                Map<String, Object> item = new HashMap<>();
+                item.put("title", title);
+                item.put("poster", poster);
+                item.put("mux", mux == null ? "" : mux);
+                item.put("at", System.currentTimeMillis());
+                cloud().set(Collections.singletonMap(key, Collections.singletonMap(id, item)), SetOptions.merge());
+            }
             webJs.append("(function(){var k='").append(key).append("',m=").append(movie)
                     .append(",a=JSON.parse(localStorage.getItem(k))||[];a=a.filter(function(x){return x.id!==m.id;});")
                     .append(key.equals("watchHistory") ? "a.unshift(m);a=a.slice(0,50);" : "a.push(m);")
@@ -301,6 +332,23 @@ public class MovieDetailsActivity extends Activity {
             if (message != null) toast(message);
         } catch (JSONException ignored) {
         }
+    }
+
+    private DocumentReference cloud() {
+        FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
+        return user == null ? null
+                : FirebaseFirestore.getInstance().collection("users").document(user.getUid());
+    }
+
+    private void remove(String key) {
+        if (cloud() != null) {
+            cloud().set(Collections.singletonMap(key,
+                    Collections.singletonMap(id, FieldValue.delete())), SetOptions.merge());
+        }
+        webJs.append("localStorage.setItem('").append(key).append("',JSON.stringify((JSON.parse(localStorage.getItem('")
+                .append(key).append("'))||[]).filter(function(x){return x.id!=='").append(id).append("';})));");
+        setResult(RESULT_OK, new Intent().putExtra("js", webJs.toString()));
+        toast("تمت الإزالة");
     }
 
     private String now() {
@@ -447,6 +495,7 @@ public class MovieDetailsActivity extends Activity {
     // أيقونات مرسومة بدقة، لا تحتاج ملفات صور
     private static final class Icon extends Drawable {
         static final int HEART = 0, BOOKMARK = 1, DOWNLOAD = 2, YOUTUBE = 3, PLAY = 4;
+        boolean filled;
         private final Path path = new Path();
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
@@ -497,7 +546,15 @@ public class MovieDetailsActivity extends Activity {
             }
         }
 
+        void outline() {
+            filled = false;
+            paint.setColor(Color.WHITE);
+            paint.setStyle(Paint.Style.STROKE);
+            invalidateSelf();
+        }
+
         void fill(int color) {
+            filled = true;
             paint.setColor(color);
             paint.setStyle(Paint.Style.FILL_AND_STROKE);
             invalidateSelf();
