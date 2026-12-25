@@ -41,13 +41,11 @@ public class MovieDetailsActivity extends Activity {
             "https://image.tmdb.org/t/p/";
 
     // ألوان Cinema Plus
-    private static final int BG = 0xFF071426;
-    private static final int CARD = 0xFF10243D;
-    private static final int CARD_LIGHT = 0xFF18304D;
-    private static final int BLUE = 0xFF27A9F5;
-    private static final int BLUE_DARK = 0xFF163451;
-    private static final int WHITE = Color.WHITE;
-    private static final int MUTED = 0xFFB3C1D0;
+    private static final int BG = 0xFF071525;
+    private static final int PANEL = 0xFF10243A;
+    private static final int BLUE = 0xFF20A4F3;
+    private static final int WHITE = 0xFFFFFFFF;
+    private static final int MUTED = 0xFFB2C2D2;
 
     private final ExecutorService executor =
             Executors.newFixedThreadPool(4);
@@ -78,11 +76,11 @@ public class MovieDetailsActivity extends Activity {
             return;
         }
 
-        buildLayout();
+        buildLoadingUi();
         loadMovie();
     }
 
-    private void buildLayout() {
+    private void buildLoadingUi() {
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setBackgroundColor(BG);
@@ -93,7 +91,6 @@ public class MovieDetailsActivity extends Activity {
         page.setBackgroundColor(BG);
 
         scroll.addView(page);
-        setContentView(scroll);
 
         TextView loading = text(
                 "جاري تحميل معلومات الفيلم...",
@@ -104,8 +101,10 @@ public class MovieDetailsActivity extends Activity {
 
         page.addView(
                 loading,
-                new LinearLayout.LayoutParams(-1, dp(300))
+                new LinearLayout.LayoutParams(-1, dp(260))
         );
+
+        setContentView(scroll);
     }
 
     private void loadMovie() {
@@ -132,11 +131,18 @@ public class MovieDetailsActivity extends Activity {
                         images.optJSONArray("logos")
                 );
 
+                String posterPath = chooseNoLanguagePoster(
+                        images.optJSONArray("posters")
+                );
+
+                if (posterPath.isEmpty()) {
+                    posterPath = data.optString(
+                            "poster_path", ""
+                    );
+                }
+
                 String backdropPath =
                         data.optString("backdrop_path", "");
-
-                String posterPath =
-                        data.optString("poster_path", "");
 
                 title = data.optString(
                         "title", "Cinema Plus"
@@ -147,15 +153,14 @@ public class MovieDetailsActivity extends Activity {
                         : IMG + "original" + backdropPath;
 
                 poster = posterPath.isEmpty()
-                        ? backdrop
-                        : IMG + "original" + posterPath;
+                        ? ""
+                        : IMG + "w500" + posterPath;
 
                 String logoUrl = logoPath.isEmpty()
                         ? ""
                         : IMG + "original" + logoPath;
 
-                JSONArray cast =
-                        credits.optJSONArray("cast");
+                JSONArray cast = credits.optJSONArray("cast");
 
                 runOnUiThread(() ->
                         render(data, logoUrl, cast)
@@ -188,36 +193,72 @@ public class MovieDetailsActivity extends Activity {
     ) {
         page.removeAllViews();
 
-        // =========================
-        // الخلفية الرسمية للفيلم
-        // =========================
+        // شريط علوي بسيط: رجوع فقط وعنوان عام
+        FrameLayout toolbar = new FrameLayout(this);
+        toolbar.setBackgroundColor(BG);
 
+        TextView toolbarTitle = text(
+                "تفاصيل الفيلم", 17, WHITE, true
+        );
+
+        toolbarTitle.setGravity(Gravity.CENTER);
+
+        toolbar.addView(
+                toolbarTitle,
+                new FrameLayout.LayoutParams(
+                        -1, dp(54), Gravity.CENTER
+                )
+        );
+
+        TextView back = text("›", 30, WHITE, false);
+        back.setGravity(Gravity.CENTER);
+        back.setBackground(round(PANEL, 50));
+        back.setOnClickListener(v -> finish());
+
+        FrameLayout.LayoutParams backParams =
+                new FrameLayout.LayoutParams(
+                        dp(43), dp(43),
+                        Gravity.RIGHT | Gravity.CENTER_VERTICAL
+                );
+
+        backParams.rightMargin = dp(15);
+        toolbar.addView(back, backParams);
+
+        page.addView(
+                toolbar,
+                new LinearLayout.LayoutParams(-1, dp(58))
+        );
+
+        // الخلفية الرسمية: كاملة دون قص أو تكبير مبالغ
         FrameLayout hero = new FrameLayout(this);
-        hero.setBackgroundColor(BG);
+        hero.setBackgroundColor(0xFF0B1C2D);
 
         ImageView background = new ImageView(this);
         background.setScaleType(
-                ImageView.ScaleType.CENTER_CROP
+                ImageView.ScaleType.FIT_CENTER
         );
 
         hero.addView(
                 background,
-                new FrameLayout.LayoutParams(-1, dp(410))
+                new FrameLayout.LayoutParams(
+                        -1, -1, Gravity.CENTER
+                )
         );
 
         if (!backdrop.isEmpty()) {
-            loadImage(backdrop, background, false);
+            loadImage(backdrop, background, true);
         }
 
+        // تدرج خفيف أسفل الصورة
         View shade = new View(this);
 
         shade.setBackground(
                 new GradientDrawable(
                         GradientDrawable.Orientation.TOP_BOTTOM,
                         new int[]{
-                                0x44000000,
-                                0x88071426,
-                                BG,
+                                0x00071525,
+                                0x22071525,
+                                0xAA071525,
                                 BG
                         }
                 )
@@ -225,107 +266,58 @@ public class MovieDetailsActivity extends Activity {
 
         hero.addView(
                 shade,
-                new FrameLayout.LayoutParams(-1, dp(410))
+                new FrameLayout.LayoutParams(-1, -1)
         );
 
-        // شريط الأعلى
+        // البوستر يسار والتفاصيل يمين
+        // فرض اتجاه LTR حتى لا يعكس Android الترتيب بسبب العربية
+        LinearLayout movieRow = new LinearLayout(this);
 
-        LinearLayout toolbar = new LinearLayout(this);
-        toolbar.setGravity(Gravity.CENTER_VERTICAL);
-        toolbar.setPadding(
-                dp(18), dp(12), dp(18), 0
-        );
-
-        TextView backButton = circleButton("›");
-
-        toolbar.addView(
-                backButton,
-                new LinearLayout.LayoutParams(dp(45), dp(45))
-        );
-
-        backButton.setOnClickListener(v -> finish());
-
-        TextView toolbarTitle = text(
-                title, 17, WHITE, true
-        );
-
-        toolbarTitle.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
-
-        LinearLayout.LayoutParams toolbarTitleParams =
-                new LinearLayout.LayoutParams(0, -1, 1);
-
-        toolbarTitleParams.setMargins(
-                dp(12), 0, dp(12), 0
-        );
-
-        toolbar.addView(toolbarTitle, toolbarTitleParams);
-
-        TextView refresh = circleButton("↻");
-
-        toolbar.addView(
-                refresh,
-                new LinearLayout.LayoutParams(dp(45), dp(45))
-        );
-
-        FrameLayout.LayoutParams toolbarParams =
-                new FrameLayout.LayoutParams(
-                        -1, dp(65), Gravity.TOP
-                );
-
-        hero.addView(toolbar, toolbarParams);
-
-        // =========================
-        // البوستر والشعار والتفاصيل
-        // =========================
-
-        LinearLayout movieInfo = new LinearLayout(this);
-        movieInfo.setOrientation(LinearLayout.HORIZONTAL);
-        movieInfo.setGravity(Gravity.BOTTOM);
-        movieInfo.setPadding(
+        movieRow.setOrientation(LinearLayout.HORIZONTAL);
+        movieRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        movieRow.setGravity(Gravity.BOTTOM);
+        movieRow.setPadding(
                 dp(16), 0, dp(16), dp(18)
         );
 
-        // بوستر الفيلم
-
+        // البوستر على اليسار
         ImageView posterView = new ImageView(this);
 
         posterView.setScaleType(
                 ImageView.ScaleType.CENTER_CROP
         );
 
-        posterView.setBackground(round(BG, 17));
+        posterView.setBackground(round(PANEL, 10));
         posterView.setClipToOutline(true);
 
         LinearLayout.LayoutParams posterParams =
                 new LinearLayout.LayoutParams(
-                        dp(132), dp(205)
+                        dp(112), dp(165)
                 );
 
-        movieInfo.addView(posterView, posterParams);
+        movieRow.addView(posterView, posterParams);
 
         if (!poster.isEmpty()) {
             loadImage(poster, posterView, false);
         }
 
-        // تفاصيل الفيلم في الجهة الثانية
-
+        // تفاصيل الفيلم على اليمين
         LinearLayout details = new LinearLayout(this);
+
         details.setOrientation(LinearLayout.VERTICAL);
         details.setGravity(Gravity.BOTTOM);
+        details.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
 
         LinearLayout.LayoutParams detailsParams =
                 new LinearLayout.LayoutParams(
-                        0, -2, 1
+                        0, dp(165), 1
                 );
 
-        detailsParams.setMargins(
-                dp(16), 0, 0, dp(2)
-        );
+        detailsParams.leftMargin = dp(14);
 
-        movieInfo.addView(details, detailsParams);
+        movieRow.addView(details, detailsParams);
 
-        // الشعار الأصلي بدلاً من اسم الفيلم
-
+        // شعار الفيلم بدلاً من اسمه
         if (!logoUrl.isEmpty()) {
             ImageView logo = new ImageView(this);
 
@@ -335,99 +327,101 @@ public class MovieDetailsActivity extends Activity {
 
             LinearLayout.LayoutParams logoParams =
                     new LinearLayout.LayoutParams(
-                            -1, dp(85)
+                            -1, dp(75)
                     );
+
+            logoParams.gravity = Gravity.RIGHT;
 
             details.addView(logo, logoParams);
 
             loadImage(logoUrl, logo, true);
 
         } else {
-            TextView fallbackTitle = text(
-                    title, 23, WHITE, true
+            TextView fallback = text(
+                    title, 21, WHITE, true
             );
 
-            fallbackTitle.setGravity(Gravity.RIGHT);
+            fallback.setGravity(Gravity.RIGHT);
 
             details.addView(
-                    fallbackTitle,
+                    fallback,
                     new LinearLayout.LayoutParams(-1, dp(75))
             );
         }
 
-        // التقييم ومعلومات الفيلم
-
+        // التقييم مع شعار TMDB بدلاً من النجمة
         LinearLayout ratingRow = new LinearLayout(this);
-        ratingRow.setGravity(Gravity.CENTER_VERTICAL);
+
         ratingRow.setOrientation(LinearLayout.HORIZONTAL);
+        ratingRow.setGravity(Gravity.CENTER_VERTICAL);
+        ratingRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
 
-        TextView ratingBrand = text(
-                "TMDB", 13, BLUE, true
+        TextView tmdb = text(
+                "TMDB", 12, BLUE, true
         );
 
-        ratingBrand.setGravity(Gravity.CENTER);
-
-        ratingBrand.setPadding(
-                dp(8), dp(4), dp(8), dp(4)
+        tmdb.setGravity(Gravity.CENTER);
+        tmdb.setPadding(
+                dp(7), dp(4), dp(7), dp(4)
         );
 
-        ratingBrand.setBackground(round(CARD_LIGHT, 7));
+        tmdb.setBackground(round(PANEL, 5));
 
-        ratingRow.addView(ratingBrand);
+        ratingRow.addView(tmdb);
 
-        TextView ratingValue = text(
+        TextView rating = text(
                 String.format(
                         java.util.Locale.US,
-                        "  %.1f",
+                        "  %.1f/10",
                         data.optDouble("vote_average", 0)
                 ),
-                14, WHITE, true
+                13, WHITE, true
         );
 
-        ratingRow.addView(ratingValue);
+        ratingRow.addView(rating);
 
-        TextView separator = text(
-                "  •  ", 13, MUTED, false
+        details.addView(
+                ratingRow,
+                new LinearLayout.LayoutParams(-1, dp(30))
         );
 
-        ratingRow.addView(separator);
-
+        // السنة والمدة
         String date = data.optString("release_date", "");
 
         String year = date.length() >= 4
                 ? date.substring(0, 4)
                 : "—";
 
-        ratingRow.addView(
-                text(year, 13, MUTED, false)
+        TextView meta = text(
+                year + "   •   "
+                        + runtime(data.optInt("runtime", 0)),
+                12, MUTED, false
         );
 
-        ratingRow.addView(
-                text("  •  " + runtime(
-                        data.optInt("runtime", 0)
-                ), 13, MUTED, false)
-        );
+        meta.setGravity(Gravity.RIGHT);
 
-        LinearLayout.LayoutParams ratingParams =
-                new LinearLayout.LayoutParams(-1, -2);
+        LinearLayout.LayoutParams metaParams =
+                new LinearLayout.LayoutParams(-1, dp(28));
 
-        ratingParams.topMargin = dp(12);
+        metaParams.topMargin = dp(4);
 
-        details.addView(ratingRow, ratingParams);
+        details.addView(meta, metaParams);
 
-        // التصنيفات
-
-        HorizontalScrollView genreScroll =
-                new HorizontalScrollView(this);
-
-        genreScroll.setHorizontalScrollBarEnabled(false);
-
-        LinearLayout genreRow = new LinearLayout(this);
-        genreRow.setGravity(Gravity.CENTER_VERTICAL);
-
+        // التصنيفات بدون مستطيلات متداخلة
         JSONArray genres = data.optJSONArray("genres");
 
-        if (genres != null) {
+        if (genres != null && genres.length() > 0) {
+            HorizontalScrollView genreScroll =
+                    new HorizontalScrollView(this);
+
+            genreScroll.setHorizontalScrollBarEnabled(false);
+
+            LinearLayout genreRow = new LinearLayout(this);
+            genreRow.setOrientation(LinearLayout.HORIZONTAL);
+            genreRow.setLayoutDirection(
+                    View.LAYOUT_DIRECTION_LTR
+            );
+
             for (int i = 0; i < genres.length(); i++) {
                 JSONObject genre = genres.optJSONObject(i);
 
@@ -435,69 +429,66 @@ public class MovieDetailsActivity extends Activity {
 
                 TextView chip = text(
                         genre.optString("name", ""),
-                        12, BLUE, true
+                        11, BLUE, true
                 );
 
                 chip.setGravity(Gravity.CENTER);
                 chip.setPadding(
-                        dp(12), dp(7), dp(12), dp(7)
+                        dp(9), dp(5), dp(9), dp(5)
                 );
 
-                chip.setBackground(round(CARD_LIGHT, 30));
+                chip.setBackground(round(PANEL, 20));
 
                 LinearLayout.LayoutParams chipParams =
                         new LinearLayout.LayoutParams(-2, -2);
 
                 chipParams.setMargins(
-                        0, dp(10), dp(7), 0
+                        dp(3), dp(4), dp(3), dp(2)
                 );
 
                 genreRow.addView(chip, chipParams);
             }
+
+            genreScroll.addView(genreRow);
+
+            details.addView(
+                    genreScroll,
+                    new LinearLayout.LayoutParams(-1, dp(34))
+            );
         }
 
-        genreScroll.addView(genreRow);
-
-        details.addView(
-                genreScroll,
-                new LinearLayout.LayoutParams(-1, -2)
-        );
-
-        FrameLayout.LayoutParams movieInfoParams =
+        FrameLayout.LayoutParams movieRowParams =
                 new FrameLayout.LayoutParams(
-                        -1, dp(330), Gravity.BOTTOM
+                        -1, dp(220), Gravity.BOTTOM
                 );
 
-        hero.addView(movieInfo, movieInfoParams);
+        hero.addView(movieRow, movieRowParams);
 
         page.addView(
                 hero,
-                new LinearLayout.LayoutParams(-1, dp(410))
+                new LinearLayout.LayoutParams(-1, dp(300))
         );
 
-        // =========================
         // أزرار المشاهدة والتحميل
-        // =========================
-
         LinearLayout buttons = new LinearLayout(this);
-        buttons.setGravity(Gravity.CENTER);
-        buttons.setOrientation(LinearLayout.HORIZONTAL);
 
+        buttons.setOrientation(LinearLayout.HORIZONTAL);
+        buttons.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        buttons.setGravity(Gravity.CENTER);
         buttons.setPadding(
-                dp(16), dp(8), dp(16), dp(12)
+                dp(16), dp(15), dp(16), dp(13)
         );
 
         TextView watchButton = text(
-                "▶   مشاهدة الآن",
-                17, WHITE, true
+                "▶   مشاهدة الآن", 16, WHITE, true
         );
 
         watchButton.setGravity(Gravity.CENTER);
-        watchButton.setBackground(round(BLUE, 17));
+        watchButton.setBackground(round(BLUE, 12));
 
         LinearLayout.LayoutParams watchParams =
                 new LinearLayout.LayoutParams(
-                        0, dp(57), 1.5f
+                        0, dp(53), 1.4f
                 );
 
         buttons.addView(watchButton, watchParams);
@@ -505,26 +496,23 @@ public class MovieDetailsActivity extends Activity {
         watchButton.setOnClickListener(v -> playMovie());
 
         TextView downloadButton = text(
-                "تحميل   ↓",
-                16, BLUE, true
+                "تحميل", 15, BLUE, true
         );
 
         downloadButton.setGravity(Gravity.CENTER);
-        downloadButton.setBackground(round(CARD, 17));
+        downloadButton.setBackground(round(PANEL, 12));
 
         LinearLayout.LayoutParams downloadParams =
                 new LinearLayout.LayoutParams(
-                        0, dp(57), 1
+                        0, dp(53), 1
                 );
 
-        downloadParams.setMargins(
-                dp(10), 0, 0, 0
-        );
+        downloadParams.leftMargin = dp(10);
 
         buttons.addView(downloadButton, downloadParams);
 
-        downloadButton.setOnClickListener(v ->
-                showDownloadMessage()
+        downloadButton.setOnClickListener(
+                v -> showDownloadMessage()
         );
 
         if (muxId == null
@@ -538,25 +526,15 @@ public class MovieDetailsActivity extends Activity {
 
         page.addView(buttons);
 
-        // =========================
         // قصة الفيلم
-        // =========================
-
         addSectionTitle("قصة الفيلم");
-
-        LinearLayout storyCard = new LinearLayout(this);
-        storyCard.setOrientation(LinearLayout.VERTICAL);
-        storyCard.setBackground(round(CARD, 16));
-        storyCard.setPadding(
-                dp(17), dp(16), dp(17), dp(16)
-        );
 
         TextView overview = text(
                 data.optString(
                         "overview",
                         "لا تتوفر قصة لهذا الفيلم حالياً."
                 ),
-                15, 0xFFE6EDF5, false
+                15, 0xFFE2EAF2, false
         );
 
         overview.setGravity(
@@ -564,56 +542,82 @@ public class MovieDetailsActivity extends Activity {
         );
 
         overview.setLineSpacing(dp(5), 1f);
-        overview.setMaxLines(5);
-
-        storyCard.addView(overview);
-
-        TextView more = text(
-                "المزيد", 14, BLUE, true
+        overview.setPadding(
+                dp(16), dp(13), dp(16), dp(13)
         );
+        overview.setBackground(round(PANEL, 12));
 
-        more.setGravity(Gravity.RIGHT);
-        more.setPadding(0, dp(12), 0, 0);
-
-        storyCard.addView(more);
-
-        more.setOnClickListener(v -> {
-            if (overview.getMaxLines() == 5) {
-                overview.setMaxLines(Integer.MAX_VALUE);
-                more.setText("أقل");
-            } else {
-                overview.setMaxLines(5);
-                more.setText("المزيد");
-            }
-        });
-
-        LinearLayout.LayoutParams storyParams =
+        LinearLayout.LayoutParams overviewParams =
                 new LinearLayout.LayoutParams(-1, -2);
 
-        storyParams.setMargins(
+        overviewParams.setMargins(
+                dp(16), 0, dp(16), dp(10)
+        );
+
+        page.addView(overview, overviewParams);
+
+        // معلومات الفيلم
+        addSectionTitle("معلومات الفيلم");
+
+        String genreName = "غير محدد";
+
+        JSONArray genresList = data.optJSONArray("genres");
+
+        if (genresList != null && genresList.length() > 0) {
+            JSONObject first = genresList.optJSONObject(0);
+
+            if (first != null) {
+                genreName = first.optString(
+                        "name", "غير محدد"
+                );
+            }
+        }
+
+        LinearLayout facts = new LinearLayout(this);
+
+        facts.setOrientation(LinearLayout.VERTICAL);
+        facts.setBackground(round(PANEL, 12));
+        facts.setPadding(
+                dp(15), dp(4), dp(15), dp(4)
+        );
+
+        addFact(facts, "التصنيف", genreName);
+        addFact(facts, "سنة الإنتاج", year);
+        addFact(
+                facts,
+                "مدة الفيلم",
+                runtime(data.optInt("runtime", 0))
+        );
+        addFact(
+                facts,
+                "اللغة الأصلية",
+                data.optString("original_language", "—")
+        );
+
+        LinearLayout.LayoutParams factsParams =
+                new LinearLayout.LayoutParams(-1, -2);
+
+        factsParams.setMargins(
                 dp(16), 0, dp(16), dp(12)
         );
 
-        page.addView(storyCard, storyParams);
+        page.addView(facts, factsParams);
 
-        // =========================
         // طاقم العمل
-        // =========================
-
         if (cast != null && cast.length() > 0) {
-
             addSectionTitle("طاقم العمل");
 
             HorizontalScrollView castScroll =
                     new HorizontalScrollView(this);
 
             castScroll.setHorizontalScrollBarEnabled(false);
-            castScroll.setClipToPadding(false);
 
             LinearLayout castRow = new LinearLayout(this);
 
+            castRow.setOrientation(LinearLayout.HORIZONTAL);
+            castRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
             castRow.setPadding(
-                    dp(12), dp(4), dp(12), dp(16)
+                    dp(12), dp(4), dp(12), dp(15)
             );
 
             for (int i = 0;
@@ -635,13 +639,13 @@ public class MovieDetailsActivity extends Activity {
                         ImageView.ScaleType.CENTER_CROP
                 );
 
-                avatar.setBackground(round(CARD_LIGHT, 100));
+                avatar.setBackground(round(PANEL, 9));
                 avatar.setClipToOutline(true);
 
                 item.addView(
                         avatar,
                         new LinearLayout.LayoutParams(
-                                dp(86), dp(86)
+                                dp(82), dp(100)
                         )
                 );
 
@@ -667,7 +671,7 @@ public class MovieDetailsActivity extends Activity {
                 item.addView(
                         name,
                         new LinearLayout.LayoutParams(
-                                dp(100), dp(38)
+                                dp(92), dp(38)
                         )
                 );
 
@@ -691,30 +695,83 @@ public class MovieDetailsActivity extends Activity {
         );
     }
 
-    // =========================
-    // نافذة التحميل
-    // =========================
+    private void addSectionTitle(String value) {
+        TextView heading = text(
+                value, 18, WHITE, true
+        );
+
+        heading.setGravity(Gravity.RIGHT);
+        heading.setPadding(
+                dp(18), dp(13), dp(18), dp(10)
+        );
+
+        page.addView(heading);
+    }
+
+    private void addFact(
+            LinearLayout parent,
+            String label,
+            String value
+    ) {
+        LinearLayout row = new LinearLayout(this);
+
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        row.setPadding(0, dp(11), 0, dp(11));
+
+        TextView left = text(
+                value, 13, WHITE, true
+        );
+
+        left.setGravity(Gravity.LEFT);
+
+        TextView right = text(
+                label, 13, MUTED, false
+        );
+
+        right.setGravity(Gravity.RIGHT);
+
+        row.addView(
+                left,
+                new LinearLayout.LayoutParams(0, -2, 1)
+        );
+
+        row.addView(
+                right,
+                new LinearLayout.LayoutParams(0, -2, 1)
+        );
+
+        parent.addView(row);
+
+        View divider = new View(this);
+        divider.setBackgroundColor(0xFF263B50);
+
+        parent.addView(
+                divider,
+                new LinearLayout.LayoutParams(-1, dp(1))
+        );
+    }
 
     private void showDownloadMessage() {
         AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle("ميزة التحميل")
-                .setMessage("قريباً سيتم إضافة هذه الميزة إلى Cinema Plus.")
+                .setTitle("التحميل")
+                .setMessage(
+                        "قريباً سيتم إضافة هذه الميزة إلى Cinema Plus."
+                )
                 .setPositiveButton("حسناً", null)
                 .create();
 
-        dialog.setOnShowListener(v -> {
-            dialog.getButton(
-                    AlertDialog.BUTTON_POSITIVE
-            ).setTextColor(BLUE);
-        });
+        dialog.setOnShowListener(v ->
+                dialog.getButton(
+                        AlertDialog.BUTTON_POSITIVE
+                ).setTextColor(BLUE)
+        );
 
         dialog.show();
     }
 
-    // =========================
-    // تشغيل الفيلم - Mux
-    // =========================
-
+    // تشغيل Mux بالطريقة الأصلية
     private void playMovie() {
         if (muxId == null || muxId.trim().isEmpty()) {
             return;
@@ -749,10 +806,6 @@ public class MovieDetailsActivity extends Activity {
         );
     }
 
-    // =========================
-    // اختيار شعار الفيلم من TMDB
-    // =========================
-
     private String chooseLogo(JSONArray logos) {
         if (logos == null) return "";
 
@@ -781,9 +834,19 @@ public class MovieDetailsActivity extends Activity {
         return fallback;
     }
 
-    // =========================
-    // تحميل بيانات TMDB
-    // =========================
+    private String chooseNoLanguagePoster(JSONArray posters) {
+        if (posters == null) return "";
+
+        for (int i = 0; i < posters.length(); i++) {
+            JSONObject item = posters.optJSONObject(i);
+
+            if (item != null && item.isNull("iso_639_1")) {
+                return item.optString("file_path", "");
+            }
+        }
+
+        return "";
+    }
 
     private JSONObject getJson(String address)
             throws Exception {
@@ -822,18 +885,12 @@ public class MovieDetailsActivity extends Activity {
         }
     }
 
-    // =========================
-    // تحميل الصور
-    // =========================
-
     private void loadImage(
             String address,
             ImageView target,
             boolean contain
     ) {
-        if (address == null || address.isEmpty()) {
-            return;
-        }
+        if (address == null || address.isEmpty()) return;
 
         executor.execute(() -> {
             try {
@@ -872,37 +929,6 @@ public class MovieDetailsActivity extends Activity {
         });
     }
 
-    // =========================
-    // عناصر التصميم
-    // =========================
-
-    private void addSectionTitle(String value) {
-        TextView heading = text(
-                value, 19, WHITE, true
-        );
-
-        heading.setGravity(
-                Gravity.RIGHT | Gravity.CENTER_VERTICAL
-        );
-
-        heading.setPadding(
-                dp(19), dp(17), dp(19), dp(12)
-        );
-
-        page.addView(heading);
-    }
-
-    private TextView circleButton(String value) {
-        TextView button = text(
-                value, 25, WHITE, true
-        );
-
-        button.setGravity(Gravity.CENTER);
-        button.setBackground(round(CARD, 50));
-
-        return button;
-    }
-
     private TextView text(
             String value,
             int size,
@@ -916,8 +942,10 @@ public class MovieDetailsActivity extends Activity {
         view.setTextColor(color);
 
         view.setTypeface(
-                Typeface.DEFAULT,
-                bold ? Typeface.BOLD : Typeface.NORMAL
+                Typeface.create(
+                        "sans-serif",
+                        bold ? Typeface.BOLD : Typeface.NORMAL
+                )
         );
 
         view.setGravity(Gravity.CENTER_VERTICAL);
