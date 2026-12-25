@@ -47,81 +47,206 @@ public class AccountActivity extends Activity {
         page.setPadding(dp(20), dp(32), dp(20), dp(32));
         scroll.addView(page);
         setContentView(scroll);
+    }
+
+    private String tab = "favorites";
+    private DocumentSnapshot data;
+
+    @Override
+    protected void onResume() {
+        super.onResume();
         show();
     }
 
     private void show() {
-        page.removeAllViews();
         FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
         if (user == null) {
+            page.removeAllViews();
             ImageView logo = new ImageView(this);
             logo.setImageResource(R.drawable.cinema_logo);
             page.addView(logo, size(dp(240), dp(240), 30));
-            page.addView(text("سجّل دخولك لإنشاء ملفك الشخصي", 17, Color.WHITE), size(-1, -2, 12));
+            page.addView(text("أنشئ ملفك الشخصي واحفظ أفلامك", 17, Color.WHITE), size(-1, -2, 12));
             page.addView(button("المتابعة بحساب Google", RED, v -> signIn()), size(-1, dp(52), 30));
-        } else {
-            profile(user);
+            return;
         }
-        library("المفضلة", "favorites");
-        library("المشاهدة لاحقاً", "watchLater");
-        library("سجل المشاهدة", "watchHistory");
+        DocumentReference doc = document(user);
+        importOld(doc);
+        doc.get().addOnSuccessListener(saved -> {
+            data = saved;
+            profile(user);
+        }).addOnFailureListener(e -> toast("تعذّر تحميل الملف الشخصي"));
+    }
+
+    private DocumentReference document(FirebaseUser user) {
+        return FirebaseFirestore.getInstance().collection("users").document(user.getUid());
+    }
+
+    // ينقل المحفوظات القديمة من الهاتف إلى الحساب مرة واحدة
+    private void importOld(DocumentReference doc) {
+        if (getSharedPreferences("account", MODE_PRIVATE).getBoolean(doc.getId(), false)) return;
+        try {
+            JSONObject library = new JSONObject(getIntent().getStringExtra("library"));
+            Map<String, Object> all = new HashMap<>();
+            for (String key : new String[]{"favorites", "watchLater", "watchHistory"}) {
+                JSONArray movies = library.getJSONArray(key);
+                Map<String, Object> items = new HashMap<>();
+                for (int i = 0; i < movies.length(); i++) {
+                    JSONObject movie = movies.getJSONObject(i);
+                    Map<String, Object> item = new HashMap<>();
+                    item.put("title", movie.optString("title"));
+                    item.put("poster", movie.optString("poster"));
+                    item.put("at", (long) i);
+                    items.put(movie.getString("id"), item);
+                }
+                if (!items.isEmpty()) all.put(key, items);
+            }
+            doc.set(all, SetOptions.merge());
+            getSharedPreferences("account", MODE_PRIVATE).edit().putBoolean(doc.getId(), true).apply();
+        } catch (Exception ignored) {
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> items(String key) {
+        Object value = data.get(key);
+        return value instanceof Map ? (Map<String, Object>) value : new HashMap<>();
+    }
+
+    private String value(String key, String fallback) {
+        String saved = data.getString(key);
+        return saved == null ? fallback : saved;
     }
 
     private void profile(FirebaseUser user) {
+        page.removeAllViews();
+        String name = value("name", user.getDisplayName());
+        String bio = value("bio", "");
+
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
         ImageView photo = new ImageView(this);
         photo.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        GradientDrawable circle = round(DARK, 60);
-        circle.setStroke(dp(3), RED);
-        photo.setBackground(circle);
-        photo.setPadding(dp(3), dp(3), dp(3), dp(3));
+        photo.setBackground(round(DARK, 50));
         photo.setClipToOutline(true);
         if (user.getPhotoUrl() != null) {
             PosterCache.load(this, user.getPhotoUrl().toString().replace("=s96-c", "=s300-c"), photo);
         }
-        page.addView(photo, size(dp(120), dp(120), 0));
+        header.addView(photo, new LinearLayout.LayoutParams(dp(92), dp(92)));
+        String[][] stats = {{"favorites", "المفضلة"}, {"watchLater", "لاحقاً"}, {"watchHistory", "شاهدت"}};
+        for (String[] stat : stats) {
+            header.addView(text(items(stat[0]).size() + "\n" + stat[1], 15, Color.WHITE),
+                    new LinearLayout.LayoutParams(0, -2, 1));
+        }
+        page.addView(header, size(-1, -2, 0));
 
-        EditText name = field("الاسم", 30);
-        name.setText(user.getDisplayName());
-        EditText bio = field("نبذة عنك", 150);
-        page.addView(name, size(-1, -2, 20));
-        page.addView(bio, size(-1, -2, 12));
-        page.addView(text(user.getEmail(), 13, Color.GRAY), size(-1, -2, 8));
+        TextView title = text(name, 19, Color.WHITE);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setGravity(Gravity.START);
+        page.addView(title, size(-1, -2, 14));
+        if (!bio.isEmpty()) {
+            TextView about = text(bio, 14, Color.LTGRAY);
+            about.setGravity(Gravity.START);
+            page.addView(about, size(-1, -2, 4));
+        }
 
-        DocumentReference doc = FirebaseFirestore.getInstance().collection("users").document(user.getUid());
-        doc.get().addOnSuccessListener(saved -> {
-            if (saved.getString("name") != null) name.setText(saved.getString("name"));
-            if (saved.getString("bio") != null) bio.setText(saved.getString("bio"));
-        });
-
-        page.addView(button("حفظ الملف الشخصي", RED, v -> {
-            String value = name.getText().toString().trim();
-            if (value.isEmpty()) {
-                toast("اكتب اسمك");
-                return;
-            }
-            Map<String, Object> data = new HashMap<>();
-            data.put("name", value);
-            data.put("bio", bio.getText().toString().trim());
-            data.put("photo", user.getPhotoUrl() == null ? "" : user.getPhotoUrl().toString());
-            doc.set(data, SetOptions.merge())
-                    .addOnSuccessListener(x -> toast("تم الحفظ"))
-                    .addOnFailureListener(e -> toast("تعذّر الحفظ"));
-        }), size(-1, dp(50), 16));
-
-        page.addView(button("تسجيل الخروج", DARK, v -> {
+        LinearLayout buttons = new LinearLayout(this);
+        LinearLayout.LayoutParams half = new LinearLayout.LayoutParams(0, dp(42), 1);
+        half.setMargins(dp(4), 0, dp(4), 0);
+        buttons.addView(button("تعديل الملف", DARK, v -> edit(user, name, bio)), half);
+        buttons.addView(button("تسجيل الخروج", DARK, v -> {
             FirebaseAuth.getInstance().signOut();
-            CredentialManager.create(this).clearCredentialStateAsync(new ClearCredentialStateRequest(),
-                    null, uiExecutor(), new CredentialManagerCallback<Void, androidx.credentials.exceptions.ClearCredentialException>() {
-                        @Override
-                        public void onResult(Void result) {
-                        }
-
-                        @Override
-                        public void onError(androidx.credentials.exceptions.ClearCredentialException e) {
-                        }
-                    });
             show();
-        }), size(-1, dp(46), 10));
+        }), half);
+        page.addView(buttons, size(-1, -2, 16));
+
+        LinearLayout tabs = new LinearLayout(this);
+        String[][] names = {{"favorites", "المفضلة"}, {"watchLater", "لاحقاً"}, {"watchHistory", "متابعة المشاهدة"}};
+        for (String[] entry : names) {
+            boolean selected = tab.equals(entry[0]);
+            TextView view = text(entry[1], 14, selected ? Color.WHITE : Color.GRAY);
+            view.setBackground(round(selected ? RED : Color.BLACK, 20));
+            view.setOnClickListener(v -> {
+                tab = entry[0];
+                profile(user);
+            });
+            tabs.addView(view, new LinearLayout.LayoutParams(0, dp(40), 1));
+        }
+        page.addView(tabs, size(-1, -2, 22));
+        grid();
+    }
+
+    private void grid() {
+        List<Map.Entry<String, Object>> list = new ArrayList<>(items(tab).entrySet());
+        Collections.sort(list, (a, b) -> Long.compare(time(b.getValue()), time(a.getValue())));
+        if (list.isEmpty()) {
+            page.addView(text("لا توجد أفلام هنا بعد", 15, Color.GRAY), size(-1, -2, 40));
+            return;
+        }
+        int width = (getResources().getDisplayMetrics().widthPixels - dp(40)) / 3;
+        LinearLayout row = null;
+        for (int i = 0; i < list.size(); i++) {
+            if (i % 3 == 0) {
+                row = new LinearLayout(this);
+                page.addView(row, size(-1, -2, 6));
+            }
+            String id = list.get(i).getKey();
+            Map<?, ?> movie = (Map<?, ?>) list.get(i).getValue();
+            String mux = movie.get("mux") == null ? "" : movie.get("mux").toString();
+
+            FrameLayout cell = new FrameLayout(this);
+            cell.setPadding(dp(3), 0, dp(3), 0);
+            ImageView image = new ImageView(this);
+            image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            image.setBackground(round(DARK, 8));
+            image.setClipToOutline(true);
+            PosterCache.load(this, String.valueOf(movie.get("poster")).replace("/original/", "/w342/"), image);
+            cell.addView(image, new FrameLayout.LayoutParams(-1, -1));
+
+            // شريط يبين أين توقفت
+            String url = "https://stream.mux.com/" + mux + ".m3u8";
+            int percent = getSharedPreferences("resume", MODE_PRIVATE).getInt(url + "#percent", 0);
+            if (tab.equals("watchHistory") && !mux.isEmpty() && percent > 0) {
+                View bar = new View(this);
+                bar.setBackgroundColor(RED);
+                cell.addView(bar, new FrameLayout.LayoutParams((width - dp(6)) * percent / 100, dp(4), Gravity.BOTTOM | Gravity.LEFT));
+            }
+            cell.setOnClickListener(v -> {
+                if (mux.isEmpty()) open(id);
+                else startActivityForResult(new Intent(this, MovieDetailsActivity.class)
+                        .putExtra("tmdb", id).putExtra("mux", mux), 1);
+            });
+            row.addView(cell, new LinearLayout.LayoutParams(width, width * 3 / 2));
+        }
+    }
+
+    private static long time(Object movie) {
+        Object at = movie instanceof Map ? ((Map<?, ?>) movie).get("at") : null;
+        return at instanceof Number ? ((Number) at).longValue() : 0;
+    }
+
+    private void edit(FirebaseUser user, String currentName, String currentBio) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(16), dp(16), dp(16), 0);
+        EditText name = field("الاسم", 30);
+        name.setText(currentName);
+        EditText bio = field("نبذة عنك", 150);
+        bio.setText(currentBio);
+        box.addView(name, size(-1, -2, 0));
+        box.addView(bio, size(-1, -2, 12));
+        new android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                .setTitle("تعديل الملف الشخصي")
+                .setView(box)
+                .setNegativeButton("إلغاء", null)
+                .setPositiveButton("حفظ", (dialog, which) -> {
+                    Map<String, Object> changes = new HashMap<>();
+                    changes.put("name", name.getText().toString().trim());
+                    changes.put("bio", bio.getText().toString().trim());
+                    document(user).set(changes, SetOptions.merge())
+                            .addOnSuccessListener(x -> show())
+                            .addOnFailureListener(e -> toast("تعذّر الحفظ"));
+                })
+                .show();
     }
 
     private void signIn() {
@@ -155,37 +280,6 @@ public class AccountActivity extends Activity {
     // ينفذ على الخيط الرئيسي ويعمل على كل إصدارات أندرويد
     private java.util.concurrent.Executor uiExecutor() {
         return this::runOnUiThread;
-    }
-
-    private void library(String heading, String key) {
-        JSONArray movies;
-        try {
-            movies = new JSONObject(getIntent().getStringExtra("library")).getJSONArray(key);
-        } catch (Exception e) {
-            return;
-        }
-        if (movies.length() == 0) return;
-        TextView label = text(heading + " (" + movies.length() + ")", 18, Color.WHITE);
-        label.setTypeface(Typeface.DEFAULT_BOLD);
-        label.setGravity(Gravity.START);
-        page.addView(label, size(-1, -2, 28));
-        HorizontalScrollView scroll = new HorizontalScrollView(this);
-        LinearLayout row = new LinearLayout(this);
-        scroll.addView(row);
-        for (int i = 0; i < Math.min(20, movies.length()); i++) {
-            JSONObject movie = movies.optJSONObject(i);
-            if (movie == null) continue;
-            ImageView image = new ImageView(this);
-            image.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            image.setBackground(round(DARK, 10));
-            image.setClipToOutline(true);
-            PosterCache.load(this, movie.optString("poster").replace("/original/", "/w342/"), image);
-            image.setOnClickListener(v -> open(movie.optString("id")));
-            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(105), dp(158));
-            p.setMarginEnd(dp(10));
-            row.addView(image, p);
-        }
-        page.addView(scroll, size(-1, -2, 10));
     }
 
     // يبحث عن رابط الفيلم في المكتبة ثم يفتح صفحته
