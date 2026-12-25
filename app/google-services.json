@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "286458848509",
+    "project_id": "cinema-plus-f9882",
+    "storage_bucket": "cinema-plus-f9882.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:286458848509:android:80d0e783b86c253c314a94",
+        "android_client_info": {
+          "package_name": "com.cinemaplus.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "286458848509-p0fu3v7b5hn58klebgiq9hj5habkl3t4.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.cinemaplus.app",
+            "certificate_hash": "b33aa4601b0ec9024371edbd9c132c96b23291e2"
+          }
+        },
+        {
+          "client_id": "286458848509-0mfrc2a709bpg3t9s4c3g4q7eke58emt.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA7RKPUD4vzqQLeOJgT1_m8KrkG1kDzCq0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "286458848509-0mfrc2a709bpg3t9s4c3g4q7eke58emt.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
