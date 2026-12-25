@@ -120,6 +120,13 @@ public class MainActivity extends Activity {
 
     public class PlayerBridge {
         @JavascriptInterface
+        public void openAccount(String library) {
+            runOnUiThread(() -> startActivityForResult(
+                    new Intent(MainActivity.this, AccountActivity.class)
+                            .putExtra("library", library), 1));
+        }
+
+        @JavascriptInterface
         public void play(String url, String title, String poster, String playlistJson) {
             runOnUiThread(() -> {
                 if (url == null || url.trim().isEmpty()) return;
@@ -165,6 +172,12 @@ public class MainActivity extends Activity {
                 super.onPageFinished(view, url);
                 if (url != null && url.startsWith(LIVE_SITE)) {
                     installNativePlayerHook(view);
+                    // زر الحساب يفتح الصفحة الأصلية
+                    view.evaluateJavascript(
+                            "window.openAccountPanel=function(){"
+                            + "function g(k){return JSON.parse(localStorage.getItem(k)||'[]');}"
+                            + "window.CinemaNative.openAccount(JSON.stringify({favorites:g('favorites'),"
+                            + "watchLater:g('watchLater'),watchHistory:g('watchHistory')}));};", null);
                 }
             }
 
