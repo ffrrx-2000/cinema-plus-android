@@ -3,6 +3,7 @@ package com.cinemaplus.app;
 import android.app.Activity;
 import android.content.Intent;
 import android.graphics.*;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
@@ -21,13 +22,14 @@ public class MovieDetailsActivity extends Activity {
     private static final String SITE = "https://ffrrx-2000.github.io/cinema-plas-bot/";
     private static final String TMDB_KEY = "06f120992cfacd7c118f6e7086d23544";
     private static final String IMG = "https://image.tmdb.org/t/p/";
-    private static final int BG = Color.rgb(7, 13, 26);
-    private static final int BLUE = Color.rgb(30, 111, 224);
+    private static final int BG = Color.BLACK;
+    private static final int RED = Color.rgb(229, 9, 20);
 
     private String id, mux;
     private String title = "Cinema Plus", poster = "", backdrop = "", year = "", rating = "";
     private final StringBuilder webJs = new StringBuilder();
     private LinearLayout page;
+    private boolean historyPending;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -48,24 +50,57 @@ public class MovieDetailsActivity extends Activity {
     }
 
     private void load() {
-        page.removeAllViews();
-        page.addView(text("جارٍ التحميل...", 16, Color.WHITE), margins(-1, -2, 80));
+        File saved = new File(getCacheDir(), "movie-" + id + ".json");
+        JSONObject cached = null;
+        if (saved.exists()) {
+            try (InputStream in = new FileInputStream(saved)) {
+                cached = new JSONObject(read(in));
+            } catch (Exception ignored) {
+            }
+        }
+        // معلومات محفوظة: تظهر فوراً. وإلا يظهر هيكل الصفحة
+        if (cached != null) show(cached);
+        else placeholder();
+
+        boolean shown = cached != null;
         new Thread(() -> {
             try {
-                JSONObject movie = new JSONObject(download(
+                String json = download(
                         "https://api.themoviedb.org/3/movie/" + id + "?api_key=" + TMDB_KEY
                         + "&language=ar&append_to_response=credits,videos,images,release_dates"
-                        + "&include_image_language=en,ar,null&include_video_language=ar,en,null"));
-                runOnUiThread(() -> show(movie));
+                        + "&include_image_language=en,ar,null&include_video_language=ar,en,null");
+                JSONObject movie = new JSONObject(json);
+                try (OutputStream out = new FileOutputStream(saved)) {
+                    out.write(json.getBytes("UTF-8"));
+                }
+                if (!shown) runOnUiThread(() -> show(movie));
             } catch (Exception e) {
-                runOnUiThread(() -> {
-                    page.removeAllViews();
-                    TextView retry = text("تعذّر التحميل. اضغط للمحاولة مرة أخرى", 16, Color.WHITE);
+                if (!shown) runOnUiThread(() -> {
+                    TextView retry = text("تعذّر جلب المعلومات. اضغط للمحاولة مرة أخرى", 15, Color.WHITE);
                     retry.setOnClickListener(v -> load());
-                    page.addView(retry, margins(-1, -2, 80));
+                    page.addView(retry, margins(-1, -2, 24));
                 });
             }
         }).start();
+    }
+
+    private void placeholder() {
+        page.removeAllViews();
+        int width = getResources().getDisplayMetrics().widthPixels;
+        page.addView(block(0), new LinearLayout.LayoutParams(-1, width * 14 / 10));
+        page.addView(block(5), margins(dp(90), dp(26), 8));
+        page.addView(block(5), margins(dp(220), dp(16), 12));
+        TextView watch = text("شاهد الآن", 17, Color.WHITE);
+        watch.setBackground(round(RED, 30));
+        watch.setOnClickListener(v -> play());
+        page.addView(watch, margins(dp(140), dp(52), 18));
+        for (int i = 0; i < 3; i++) page.addView(block(5), margins(width * 8 / 10, dp(14), 14));
+    }
+
+    private View block(int radius) {
+        View view = new View(this);
+        view.setBackground(round(Color.rgb(26, 26, 26), radius));
+        return view;
     }
 
     private void show(JSONObject m) {
@@ -83,6 +118,11 @@ public class MovieDetailsActivity extends Activity {
         if (logo.isEmpty()) logo = find(images, "logos", "ar");
         poster = IMG + "w780" + clean;
         backdrop = IMG + "w780" + m.optString("backdrop_path");
+
+        if (historyPending) {
+            historyPending = false;
+            save("watchHistory", null);
+        }
 
         // الصورة الكبيرة مع تدرج وشعار الفيلم
         int width = getResources().getDisplayMetrics().widthPixels;
@@ -104,7 +144,7 @@ public class MovieDetailsActivity extends Activity {
         hero.addView(name, bottom);
         page.addView(hero, new LinearLayout.LayoutParams(-1, width * 14 / 10));
 
-        TextView imdb = text("IMDb  " + rating, 16, Color.BLACK);
+        TextView imdb = text(rating + "   IMDb", 16, Color.BLACK);
         imdb.setTypeface(Typeface.DEFAULT_BOLD);
         imdb.setPadding(dp(12), dp(3), dp(12), dp(3));
         imdb.setBackground(round(Color.rgb(230, 181, 30), 5));
@@ -124,15 +164,28 @@ public class MovieDetailsActivity extends Activity {
         // صف الأزرار بنفس ترتيب الصفحة الحالية
         LinearLayout actions = new LinearLayout(this);
         actions.setGravity(Gravity.CENTER);
-        actions.addView(action("♡", "أعجبني", v -> save("favorites", "تمت الإضافة إلى المفضلة")), weight());
-        actions.addView(action("＋", "لاحقاً", v -> save("watchLater", "تمت الإضافة للمشاهدة لاحقاً")), weight());
-        TextView watch = text("▶  شاهد الآن", 17, Color.WHITE);
+        Icon heart = new Icon(Icon.HEART);
+        actions.addView(action(heart, "أعجبني", v -> {
+            save("favorites", "تمت الإضافة إلى المفضلة");
+            heart.fill(RED);
+        }), weight());
+        Icon mark = new Icon(Icon.BOOKMARK);
+        actions.addView(action(mark, "لاحقاً", v -> {
+            save("watchLater", "تمت الإضافة للمشاهدة لاحقاً");
+            mark.fill(Color.WHITE);
+        }), weight());
+        TextView watch = text("شاهد الآن", 17, Color.WHITE);
+        Icon triangle = new Icon(Icon.PLAY);
+        triangle.setBounds(0, 0, dp(20), dp(20));
+        watch.setCompoundDrawablesRelative(triangle, null, null, null);
+        watch.setCompoundDrawablePadding(dp(6));
+        watch.setPadding(dp(18), 0, dp(18), 0);
         watch.setTypeface(Typeface.DEFAULT_BOLD);
-        watch.setBackground(round(BLUE, 30));
+        watch.setBackground(round(RED, 30));
         watch.setOnClickListener(v -> play());
         actions.addView(watch, new LinearLayout.LayoutParams(dp(140), dp(52)));
-        actions.addView(action("⤓", "تحميل", v -> toast("ستتوفر هذه الميزة قريباً")), weight());
-        actions.addView(action("▶", "إعلان", v -> {
+        actions.addView(action(new Icon(Icon.DOWNLOAD), "تحميل", v -> toast("ستتوفر هذه الميزة قريباً")), weight());
+        actions.addView(action(new Icon(Icon.YOUTUBE), "إعلان", v -> {
             if (videos.length() > 0) youtube(videos.optJSONObject(0).optString("key"));
             else toast("لا يوجد إعلان");
         }), weight());
@@ -224,7 +277,8 @@ public class MovieDetailsActivity extends Activity {
         }
         String url = mux.startsWith("http") ? mux
                 : "https://stream.mux.com/" + (mux.contains(".m3u8") ? mux : mux + ".m3u8");
-        save("watchHistory", null);
+        if (poster.isEmpty()) historyPending = true;
+        else save("watchHistory", null);
         startActivity(new Intent(this, PlayerActivity.class)
                 .putExtra("url", url)
                 .putExtra("title", title)
@@ -267,14 +321,19 @@ public class MovieDetailsActivity extends Activity {
         HttpURLConnection c = (HttpURLConnection) new URL(address).openConnection();
         c.setConnectTimeout(10000);
         c.setReadTimeout(15000);
-        try (InputStream in = c.getInputStream(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            byte[] buffer = new byte[8192];
-            int n;
-            while ((n = in.read(buffer)) != -1) out.write(buffer, 0, n);
-            return out.toString("UTF-8");
+        try (InputStream in = c.getInputStream()) {
+            return read(in);
         } finally {
             c.disconnect();
         }
+    }
+
+    private static String read(InputStream in) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buffer = new byte[8192];
+        int n;
+        while ((n = in.read(buffer)) != -1) out.write(buffer, 0, n);
+        return out.toString("UTF-8");
     }
 
     private static JSONArray list(JSONObject object, String key) {
@@ -314,9 +373,11 @@ public class MovieDetailsActivity extends Activity {
         return row;
     }
 
-    private LinearLayout action(String icon, String label, View.OnClickListener click) {
+    private LinearLayout action(Icon icon, String label, View.OnClickListener click) {
         LinearLayout box = column();
-        box.addView(text(icon, 26, Color.WHITE));
+        ImageView picture = new ImageView(this);
+        picture.setImageDrawable(icon);
+        box.addView(picture, new LinearLayout.LayoutParams(dp(28), dp(28)));
         box.addView(text(label, 12, Color.LTGRAY));
         box.setOnClickListener(click);
         return box;
@@ -347,7 +408,7 @@ public class MovieDetailsActivity extends Activity {
 
     private ImageView card(String url) {
         ImageView view = image(url);
-        view.setBackground(round(Color.rgb(17, 28, 50), 10));
+        view.setBackground(round(Color.rgb(26, 26, 26), 10));
         view.setClipToOutline(true);
         return view;
     }
@@ -381,5 +442,90 @@ public class MovieDetailsActivity extends Activity {
 
     private int dp(int value) {
         return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    // أيقونات مرسومة بدقة، لا تحتاج ملفات صور
+    private static final class Icon extends Drawable {
+        static final int HEART = 0, BOOKMARK = 1, DOWNLOAD = 2, YOUTUBE = 3, PLAY = 4;
+        private final Path path = new Path();
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        Icon(int type) {
+            paint.setColor(Color.WHITE);
+            paint.setStrokeWidth(2f);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeJoin(Paint.Join.ROUND);
+            paint.setStyle(type >= YOUTUBE ? Paint.Style.FILL : Paint.Style.STROKE);
+            if (type == HEART) {
+                path.moveTo(12, 20.5f);
+                path.cubicTo(5, 15.5f, 2.5f, 12, 2.5f, 8.5f);
+                path.cubicTo(2.5f, 5.5f, 4.8f, 3.5f, 7.5f, 3.5f);
+                path.cubicTo(9.5f, 3.5f, 11, 4.5f, 12, 6.2f);
+                path.cubicTo(13, 4.5f, 14.5f, 3.5f, 16.5f, 3.5f);
+                path.cubicTo(19.2f, 3.5f, 21.5f, 5.5f, 21.5f, 8.5f);
+                path.cubicTo(21.5f, 12, 19, 15.5f, 12, 20.5f);
+                path.close();
+            } else if (type == BOOKMARK) {
+                path.moveTo(6, 3);
+                path.lineTo(18, 3);
+                path.lineTo(18, 21);
+                path.lineTo(12, 16.5f);
+                path.lineTo(6, 21);
+                path.close();
+            } else if (type == DOWNLOAD) {
+                path.moveTo(12, 3);
+                path.lineTo(12, 15);
+                path.moveTo(7, 10.5f);
+                path.lineTo(12, 15.5f);
+                path.lineTo(17, 10.5f);
+                path.moveTo(3.5f, 16);
+                path.lineTo(3.5f, 20.5f);
+                path.lineTo(20.5f, 20.5f);
+                path.lineTo(20.5f, 16);
+            } else if (type == YOUTUBE) {
+                path.setFillType(Path.FillType.EVEN_ODD);
+                path.addRoundRect(new RectF(1.5f, 4.5f, 22.5f, 19.5f), 4.5f, 4.5f, Path.Direction.CW);
+                path.moveTo(9.5f, 8.5f);
+                path.lineTo(16, 12);
+                path.lineTo(9.5f, 15.5f);
+                path.close();
+            } else {
+                path.moveTo(7, 4.5f);
+                path.lineTo(20, 12);
+                path.lineTo(7, 19.5f);
+                path.close();
+            }
+        }
+
+        void fill(int color) {
+            paint.setColor(color);
+            paint.setStyle(Paint.Style.FILL_AND_STROKE);
+            invalidateSelf();
+        }
+
+        @Override
+        public void draw(Canvas canvas) {
+            Rect b = getBounds();
+            canvas.save();
+            canvas.translate(b.left, b.top);
+            canvas.scale(b.width() / 24f, b.height() / 24f);
+            canvas.drawPath(path, paint);
+            canvas.restore();
+        }
+
+        @Override
+        public void setAlpha(int alpha) {
+            paint.setAlpha(alpha);
+        }
+
+        @Override
+        public void setColorFilter(ColorFilter filter) {
+            paint.setColorFilter(filter);
+        }
+
+        @Override
+        public int getOpacity() {
+            return PixelFormat.TRANSLUCENT;
+        }
     }
 }
