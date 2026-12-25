@@ -161,6 +161,7 @@ public class PlayerActivity extends Activity {
         player = new ExoPlayer.Builder(this).build();
         playerView.setPlayer(player);
         player.setMediaItem(MediaItem.fromUri(mediaUrl));
+        resume(mediaUrl);
         player.prepare();
         player.play();
 
@@ -514,7 +515,9 @@ public class PlayerActivity extends Activity {
                     closeEpisodeSheet();
                     currentTitle = title;
                     titleView.setText(title);
+                    savePosition();
                     player.setMediaItem(MediaItem.fromUri(url));
+                    resume(url);
                     player.prepare();
                     player.play();
                     showControls(true);
@@ -835,6 +838,25 @@ public class PlayerActivity extends Activity {
         return super.dispatchTouchEvent(event);
     }
 
+    private void resume(String url) {
+        long position = getSharedPreferences("resume", MODE_PRIVATE).getLong(url, 0);
+        if (position > 0) player.seekTo(position);
+    }
+
+    private void savePosition() {
+        if (player == null || player.getCurrentMediaItem() == null
+                || player.getCurrentMediaItem().localConfiguration == null) return;
+        String url = player.getCurrentMediaItem().localConfiguration.uri.toString();
+        long position = player.getCurrentPosition();
+        long duration = player.getDuration();
+        if (duration <= 0) return;
+        boolean finished = position > duration * 95 / 100;
+        getSharedPreferences("resume", MODE_PRIVATE).edit()
+                .putLong(url, finished ? 0 : position)
+                .putInt(url + "#percent", finished ? 100 : (int) (position * 100 / duration))
+                .apply();
+    }
+
     @Override
     public void onBackPressed() {
         if (episodeSheet != null && episodeSheet.getVisibility() == View.VISIBLE) {
@@ -850,6 +872,7 @@ public class PlayerActivity extends Activity {
 
     @Override
     protected void onStop() {
+        savePosition();
         super.onStop();
         if (player != null) player.pause();
     }
