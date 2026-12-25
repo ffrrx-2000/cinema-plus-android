@@ -264,6 +264,7 @@ public class MovieDetailsActivity extends Activity {
                 trailers.addView(thumb, gap(dp(250), dp(140)));
             }
         }
+        Comments.attach(this, page, id);
         suggestions(section("مقترحات"));
     }
 
