@@ -8,6 +8,9 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.os.CancellationSignal;
 import android.text.InputFilter;
+import android.text.SpannableString;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.RelativeSizeSpan;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.*;
@@ -32,13 +35,15 @@ public class AccountActivity extends Activity {
     private static final int RED = Color.rgb(229, 9, 20);
     private static final int DARK = Color.rgb(24, 24, 24);
     private LinearLayout page;
+    private ScrollView scroll;
+    private FrameLayout welcome;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().setStatusBarColor(Color.BLACK);
         getWindow().setNavigationBarColor(Color.BLACK);
-        ScrollView scroll = new ScrollView(this);
+        scroll = new ScrollView(this);
         scroll.setBackgroundColor(Color.BLACK);
         page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
@@ -61,20 +66,92 @@ public class AccountActivity extends Activity {
     private void show() {
         FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
         if (user == null) {
-            page.removeAllViews();
-            ImageView logo = new ImageView(this);
-            logo.setImageResource(R.drawable.cinema_logo);
-            page.addView(logo, size(dp(240), dp(240), 30));
-            page.addView(text("أنشئ ملفك الشخصي واحفظ أفلامك", 17, Color.WHITE), size(-1, -2, 12));
-            page.addView(button("المتابعة بحساب Google", RED, v -> signIn()), size(-1, dp(52), 30));
+            if (welcome == null) buildWelcome();
+            setContentView(welcome);
             return;
         }
+        setContentView(scroll);
         DocumentReference doc = document(user);
         importOld(doc);
         doc.get().addOnSuccessListener(saved -> {
             data = saved;
             profile(user);
         }).addOnFailureListener(e -> toast("تعذّر تحميل الملف الشخصي"));
+    }
+
+    // شاشة الترحيب: جدار ملصقات من مكتبتك
+    private void buildWelcome() {
+        int width = getResources().getDisplayMetrics().widthPixels;
+        welcome = new FrameLayout(this);
+        welcome.setBackgroundColor(Color.BLACK);
+
+        LinearLayout wall = new LinearLayout(this);
+        wall.setOrientation(LinearLayout.VERTICAL);
+        wall.setRotation(-8);
+        wall.setScaleX(1.3f);
+        wall.setScaleY(1.3f);
+        List<ImageView> posters = new ArrayList<>();
+        for (int i = 0; i < 4; i++) {
+            LinearLayout row = new LinearLayout(this);
+            for (int j = 0; j < 3; j++) {
+                ImageView image = new ImageView(this);
+                image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                image.setBackground(round(DARK, 8));
+                image.setClipToOutline(true);
+                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(width / 3 - dp(8), width / 2 - dp(12));
+                p.setMargins(dp(4), dp(4), dp(4), dp(4));
+                row.addView(image, p);
+                posters.add(image);
+            }
+            wall.addView(row);
+        }
+        welcome.addView(wall, new FrameLayout.LayoutParams(-1, -2));
+
+        View shade = new View(this);
+        shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0x55000000, 0xCC000000, Color.BLACK, Color.BLACK}));
+        welcome.addView(shade, new FrameLayout.LayoutParams(-1, -1));
+
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        content.setPadding(dp(28), 0, dp(28), dp(36));
+        SpannableString brand = new SpannableString("CINEMA+");
+        brand.setSpan(new ForegroundColorSpan(RED), 6, 7, 0);
+        TextView logo = text("", 40, Color.WHITE);
+        logo.setText(brand);
+        logo.setTypeface(Typeface.create("sans-serif-black", Typeface.NORMAL));
+        logo.setLetterSpacing(0.08f);
+        content.addView(logo, size(-1, -2, 0));
+        content.addView(text("عالمك السينمائي في حساب واحد", 19, Color.WHITE), size(-1, -2, 8));
+        content.addView(text("احفظ مفضلتك، وأكمل المشاهدة، وشارك رأيك", 14, Color.GRAY), size(-1, -2, 8));
+
+        SpannableString label = new SpannableString("G    المتابعة بحساب Google");
+        label.setSpan(new ForegroundColorSpan(Color.rgb(66, 133, 244)), 0, 1, 0);
+        label.setSpan(new RelativeSizeSpan(1.4f), 0, 1, 0);
+        TextView google = button("", Color.WHITE, v -> signIn());
+        google.setText(label);
+        google.setTextColor(Color.rgb(30, 30, 30));
+        content.addView(google, size(-1, dp(56), 28));
+        welcome.addView(content, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+
+        new Thread(() -> {
+            try (InputStream in = new URL("https://ffrrx-2000.github.io/cinema-plas-bot/discover.html").openStream()) {
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                byte[] buffer = new byte[8192];
+                int n;
+                while ((n = in.read(buffer)) != -1) out.write(buffer, 0, n);
+                Matcher m = Pattern.compile("https://image\\.tmdb\\.org/t/p/\\w+/\\w+\\.jpg")
+                        .matcher(out.toString("UTF-8"));
+                LinkedHashSet<String> found = new LinkedHashSet<>();
+                while (found.size() < 12 && m.find()) found.add(m.group().replace("/original/", "/w342/"));
+                runOnUiThread(() -> {
+                    int i = 0;
+                    for (String url : found) PosterCache.load(this, url, posters.get(i++));
+                });
+            } catch (IOException ignored) {
+            }
+        }).start();
     }
 
     private DocumentReference document(FirebaseUser user) {
