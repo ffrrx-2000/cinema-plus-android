@@ -869,29 +869,75 @@ public class PlayerActivity extends Activity {
     }
 
     // أزرار الريموت في التلفزيون فقط
+    private boolean tvReady;
+
     @Override
     public boolean dispatchKeyEvent(android.view.KeyEvent event) {
-        boolean tv = (getResources().getConfiguration().uiMode
-                & android.content.res.Configuration.UI_MODE_TYPE_MASK)
-                == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION;
-        int key = event.getKeyCode();
-        boolean ok = key == android.view.KeyEvent.KEYCODE_DPAD_CENTER
-                || key == android.view.KeyEvent.KEYCODE_ENTER
-                || key == android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE;
-        boolean left = key == android.view.KeyEvent.KEYCODE_DPAD_LEFT;
-        boolean right = key == android.view.KeyEvent.KEYCODE_DPAD_RIGHT;
-        if (!tv || player == null || !(ok || left || right)
+        if (!MainActivity.isTv(this) || player == null || locked
                 || episodeSheet.getVisibility() == View.VISIBLE) {
             return super.dispatchKeyEvent(event);
         }
-        if (event.getAction() == android.view.KeyEvent.ACTION_DOWN) {
-            if (left) seek(-10000);
-            else if (right) seek(10000);
-            else if (player.isPlaying()) player.pause();
+        if (!tvReady) {
+            tvReady = true;
+            progressBar.setFocusable(false);
+            progressBar.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+            highlight(topBar);
+            highlight(centerControls);
+            highlight(bottomPanel);
+        }
+        int key = event.getKeyCode();
+        boolean down = event.getAction() == android.view.KeyEvent.ACTION_DOWN;
+        View focus = getCurrentFocus();
+        // هل المستخدم يتنقل بين الأزرار؟
+        boolean browsing = bottomPanel.getVisibility() == View.VISIBLE
+                && focus != null && focus.isShown()
+                && (inside(focus, topBar) || inside(focus, centerControls) || inside(focus, bottomPanel));
+        boolean media = key == android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE;
+        boolean ok = key == android.view.KeyEvent.KEYCODE_DPAD_CENTER || key == android.view.KeyEvent.KEYCODE_ENTER;
+        boolean left = key == android.view.KeyEvent.KEYCODE_DPAD_LEFT;
+        boolean right = key == android.view.KeyEvent.KEYCODE_DPAD_RIGHT;
+        boolean vertical = key == android.view.KeyEvent.KEYCODE_DPAD_UP || key == android.view.KeyEvent.KEYCODE_DPAD_DOWN;
+        if (!media && (browsing || !(ok || left || right || vertical))) {
+            if (browsing) resetHideTimer();
+            return super.dispatchKeyEvent(event);
+        }
+        if (!down) return true;
+        if (vertical) {
+            showControls(true);
+            android.view.ViewGroup target = key == android.view.KeyEvent.KEYCODE_DPAD_DOWN ? bottomPanel : centerControls;
+            target.requestFocus();
+        } else if (left || right) {
+            // اليسار يقدّم واليمين يرجّع
+            seek(left ? 10000 : -10000);
+            showControls(true);
+        } else {
+            if (player.isPlaying()) player.pause();
             else player.play();
             showControls(true);
         }
         return true;
+    }
+
+    private boolean inside(View child, View parent) {
+        for (android.view.ViewParent p = child.getParent(); p != null; p = p.getParent()) {
+            if (p == parent) return true;
+        }
+        return false;
+    }
+
+    private void highlight(View view) {
+        if (view.isClickable() && view != progressBar) {
+            view.setFocusable(true);
+            view.setOnFocusChangeListener((v, focused) -> {
+                GradientDrawable ring = round(Color.TRANSPARENT, dp(22));
+                ring.setStroke(dp(3), Color.WHITE);
+                v.setForeground(focused ? ring : null);
+                v.animate().scaleX(focused ? 1.1f : 1f).scaleY(focused ? 1.1f : 1f).setDuration(120);
+            });
+        } else if (view instanceof android.view.ViewGroup) {
+            android.view.ViewGroup group = (android.view.ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) highlight(group.getChildAt(i));
+        }
     }
 
     @Override
