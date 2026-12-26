@@ -868,6 +868,32 @@ public class PlayerActivity extends Activity {
                 .apply();
     }
 
+    // أزرار الريموت في التلفزيون فقط
+    @Override
+    public boolean dispatchKeyEvent(android.view.KeyEvent event) {
+        boolean tv = (getResources().getConfiguration().uiMode
+                & android.content.res.Configuration.UI_MODE_TYPE_MASK)
+                == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION;
+        int key = event.getKeyCode();
+        boolean ok = key == android.view.KeyEvent.KEYCODE_DPAD_CENTER
+                || key == android.view.KeyEvent.KEYCODE_ENTER
+                || key == android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE;
+        boolean left = key == android.view.KeyEvent.KEYCODE_DPAD_LEFT;
+        boolean right = key == android.view.KeyEvent.KEYCODE_DPAD_RIGHT;
+        if (!tv || player == null || !(ok || left || right)
+                || episodeSheet.getVisibility() == View.VISIBLE) {
+            return super.dispatchKeyEvent(event);
+        }
+        if (event.getAction() == android.view.KeyEvent.ACTION_DOWN) {
+            if (left) seek(-10000);
+            else if (right) seek(10000);
+            else if (player.isPlaying()) player.pause();
+            else player.play();
+            showControls(true);
+        }
+        return true;
+    }
+
     @Override
     public void onBackPressed() {
         if (episodeSheet != null && episodeSheet.getVisibility() == View.VISIBLE) {
