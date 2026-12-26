@@ -124,6 +124,8 @@ public class MainActivity extends Activity {
             + "window.CinemaNative.openAccount(JSON.stringify({favorites:g('favorites'),"
             + "watchLater:g('watchLater'),watchHistory:g('watchHistory')}));};";
 
+    private HomeScreen home;
+
     public class PlayerBridge {
         @JavascriptInterface
         public void openAccount(String library) {
@@ -192,6 +194,15 @@ public class MainActivity extends Activity {
                 }
             }
 
+            // الرئيسية الأصلية تظهر فوق index.html فقط
+            @Override
+            public void doUpdateVisitedHistory(WebView view, String url, boolean isReload) {
+                if (home == null) return;
+                String clean = url.split("[?#]")[0];
+                boolean isHome = clean.equals(LIVE_SITE) || clean.equals(LIVE_SITE + "index.html");
+                home.view.setVisibility(isHome ? View.VISIBLE : View.GONE);
+            }
+
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
@@ -223,6 +234,8 @@ public class MainActivity extends Activity {
 
         FrameLayout root = new FrameLayout(this);
         root.addView(webView, new FrameLayout.LayoutParams(-1, -1));
+        home = new HomeScreen(this, webView, ACCOUNT_HOOK);
+        root.addView(home.view, new FrameLayout.LayoutParams(-1, -1));
         createSplash(root);
         setContentView(root);
         webView.loadUrl(LIVE_SITE);
@@ -367,6 +380,15 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        // الرجوع من نافذة الإشعارات يعيد الرئيسية
+        if (home != null && home.view.getVisibility() != View.VISIBLE && webView.getUrl() != null) {
+            String clean = webView.getUrl().split("[?#]")[0];
+            if (clean.equals(LIVE_SITE) || clean.equals(LIVE_SITE + "index.html")) {
+                webView.evaluateJavascript("closeNotifPanel()", null);
+                home.view.setVisibility(View.VISIBLE);
+                return;
+            }
+        }
         if (webView != null && webView.canGoBack()) {
             webView.goBack();
         } else {
