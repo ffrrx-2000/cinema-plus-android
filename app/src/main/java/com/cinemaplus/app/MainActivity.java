@@ -124,6 +124,22 @@ public class MainActivity extends Activity {
             + "window.CinemaNative.openAccount(JSON.stringify({favorites:g('favorites'),"
             + "watchLater:g('watchLater'),watchHistory:g('watchHistory')}));};";
 
+    // بعض الشاشات لا تعرّف نفسها كتلفزيون، لذلك نفحص أكثر من علامة
+    static boolean isTv(android.content.Context context) {
+        int type = context.getResources().getConfiguration().uiMode
+                & android.content.res.Configuration.UI_MODE_TYPE_MASK;
+        android.content.pm.PackageManager device = context.getPackageManager();
+        // إذا عُرف الجهاز مرة كتلفزيون يبقى كذلك
+        if (context.getSharedPreferences("device", MODE_PRIVATE).getBoolean("tv", false)) return true;
+        boolean remoteOnly = context.getResources().getConfiguration().touchscreen
+                == android.content.res.Configuration.TOUCHSCREEN_NOTOUCH;
+        return remoteOnly || type == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION
+                || device.hasSystemFeature("android.hardware.type.television")
+                || device.hasSystemFeature("amazon.hardware.fire_tv")
+                || device.hasSystemFeature("android.software.leanback")
+                || !device.hasSystemFeature("android.hardware.touchscreen");
+    }
+
     public class PlayerBridge {
         @JavascriptInterface
         public void openAccount(String library) {
@@ -152,6 +168,13 @@ public class MainActivity extends Activity {
     @Override
     public void onCreate(Bundle state) {
         super.onCreate(state);
+
+        // على التلفزيون نفتح واجهة التلفزيون
+        if (isTv(this)) {
+            startActivity(new Intent(this, TvHomeActivity.class));
+            finish();
+            return;
+        }
 
         getWindow().setStatusBarColor(Color.rgb(8, 10, 16));
         getWindow().setNavigationBarColor(Color.rgb(8, 10, 16));
