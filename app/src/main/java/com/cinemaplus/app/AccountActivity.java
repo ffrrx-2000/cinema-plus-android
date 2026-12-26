@@ -67,10 +67,13 @@ public class AccountActivity extends Activity {
         FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
         if (user == null) {
             if (welcome == null) buildWelcome();
+            getWindow().setStatusBarColor(Color.BLACK);
+            getWindow().setNavigationBarColor(Color.BLACK);
+            getWindow().getDecorView().setSystemUiVisibility(0);
             setContentView(welcome);
             return;
         }
-        setContentView(scroll);
+        shell();
         DocumentReference doc = document(user);
         importOld(doc);
         doc.get().addOnSuccessListener(saved -> {
@@ -241,7 +244,8 @@ public class AccountActivity extends Activity {
         for (String[] entry : names) {
             boolean selected = tab.equals(entry[0]);
             TextView view = text(entry[1], 14, selected ? Color.WHITE : Color.GRAY);
-            view.setBackground(round(selected ? RED : Color.BLACK, 20));
+            if (selected) view.setTextColor(Color.WHITE);
+            view.setBackground(round(selected ? RED : Color.TRANSPARENT, 20));
             view.setOnClickListener(v -> {
                 tab = entry[0];
                 profile(user);
@@ -277,7 +281,7 @@ public class AccountActivity extends Activity {
             image.setBackground(round(DARK, 8));
             image.setClipToOutline(true);
             PosterCache.load(this, String.valueOf(movie.get("poster")).replace("/original/", "/w342/"), image);
-            cell.addView(image, new FrameLayout.LayoutParams(-1, -1));
+            cell.addView(image, new FrameLayout.LayoutParams(-1, width * 3 / 2));
 
             // شريط يبين أين توقفت
             String url = "https://stream.mux.com/" + mux + ".m3u8";
@@ -292,7 +296,18 @@ public class AccountActivity extends Activity {
                 else startActivityForResult(new Intent(this, MovieDetailsActivity.class)
                         .putExtra("tmdb", id).putExtra("mux", mux), 1);
             });
-            row.addView(cell, new LinearLayout.LayoutParams(width, width * 3 / 2));
+            LinearLayout card = new LinearLayout(this);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.addView(cell, new LinearLayout.LayoutParams(-1, width * 3 / 2));
+            if (tab.equals("watchHistory") && percent > 0) {
+                long minute = getSharedPreferences("resume", MODE_PRIVATE).getLong(url, 0) / 60000;
+                card.addView(text(percent >= 100 ? "اكتملت المشاهدة" : "وصلت للدقيقة " + minute, 11, Color.GRAY));
+            }
+            TextView name = text(movie.get("title") == null ? "" : movie.get("title").toString(), 12, Color.WHITE);
+            name.setMaxLines(2);
+            name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            card.addView(name, size(-1, -2, 4));
+            row.addView(card, new LinearLayout.LayoutParams(width, -2));
         }
     }
 
@@ -325,6 +340,99 @@ public class AccountActivity extends Activity {
                 })
                 .show();
     }
+
+    private boolean light() {
+        return FirebaseAuth.getInstance().getCurrentUser() != null
+                && getSharedPreferences("settings", MODE_PRIVATE).getBoolean("light", false);
+    }
+
+    // رأس الصفحة والشريط السفلي مثل باقي الأقسام
+    private void shell() {
+        int back = light() ? Color.WHITE : Color.BLACK;
+        getWindow().setStatusBarColor(back);
+        getWindow().setNavigationBarColor(back);
+        getWindow().getDecorView().setSystemUiVisibility(light() ? View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR : 0);
+        if (scroll.getParent() != null) ((android.view.ViewGroup) scroll.getParent()).removeView(scroll);
+        scroll.setBackgroundColor(back);
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        root.setBackgroundColor(back);
+
+        LinearLayout top = new LinearLayout(this);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.setPadding(dp(16), dp(8), dp(16), dp(8));
+        TextView brand = text("CINEMA+", 22, RED);
+        brand.setTypeface(Typeface.create("sans-serif-black", Typeface.NORMAL));
+        brand.setGravity(Gravity.START);
+        top.addView(brand, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView gear = text("⚙\uFE0E", 26, Color.WHITE);
+        gear.setOnClickListener(v -> settings());
+        top.addView(gear, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        root.addView(top);
+        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+
+        LinearLayout nav = new LinearLayout(this);
+        TextView home = text("⌂\nالرئيسية", 13, Color.GRAY);
+        home.setOnClickListener(v -> go("index.html"));
+        TextView discover = text("◎\nاكتشف", 13, Color.GRAY);
+        discover.setOnClickListener(v -> go("discover.html"));
+        TextView mine = text("●\nحسابي", 13, RED);
+        for (TextView item : new TextView[]{home, discover, mine}) {
+            nav.addView(item, new LinearLayout.LayoutParams(0, dp(60), 1));
+        }
+        root.addView(nav);
+        setContentView(root);
+    }
+
+    private void go(String file) {
+        setResult(RESULT_OK, new Intent().putExtra("js", "location.href='" + file + "'"));
+        finish();
+    }
+
+    private android.app.AlertDialog.Builder popup(String title) {
+        return new android.app.AlertDialog.Builder(this, light()
+                ? android.R.style.Theme_Material_Light_Dialog_Alert
+                : android.R.style.Theme_Material_Dialog_Alert).setTitle(title);
+    }
+
+    private void settings() {
+        String[] options = {light() ? "الوضع الداكن" : "الوضع الفاتح", "الأسئلة المتكررة", "سياسة الخصوصية", "حول التطبيق"};
+        popup("الإعدادات").setItems(options, (d, which) -> {
+            if (which == 0) {
+                getSharedPreferences("settings", MODE_PRIVATE).edit().putBoolean("light", !light()).apply();
+                show();
+            } else if (which == 1) {
+                questions();
+            } else if (which == 2) {
+                popup("سياسة الخصوصية").setMessage(PRIVACY).setPositiveButton("فهمت ذلك", null).show();
+            } else {
+                popup("حول التطبيق").setMessage("Cinema Plus\nالإصدار v2.0\n\nمنصة ترفيهية لمشاهدة أحدث الأفلام والمسلسلات بجودة عالية. تم تصميم هذا التطبيق لتوفير أفضل تجربة مشاهدة.\n\n© 2025 جميع الحقوق محفوظة للمطور")
+                        .setPositiveButton("فهمت ذلك", null).show();
+            }
+        }).show();
+    }
+
+    private void questions() {
+        String[] asks = {"ما هو Cinema Plus؟", "لماذا لا تظهر دقة 1080p في خيارات الجودة؟",
+                "هل التطبيق يحتوي على إعلانات مزعجة؟", "متى ستتم إضافة ميزة تحميل الأفلام والمسلسلات؟"};
+        String[] answers = {
+                "Cinema Plus هو تطبيق لمشاهدة الأفلام والمسلسلات بجودة عالية وتقديم تجربة مستخدم فريدة.",
+                "نحن نعتمد في عرض الجودة على الدقة الأصلية المتاحة في ملفات السيرفر. أي رقم جودة تراه هو انعكاس للدقة الحقيقية للمحتوى، ولا نستخدم أرقاماً وهمية.",
+                "نسعى لتقديم تجربة خالية من الإزعاج. المنصة التي نعمل عليها تفرض ظهور إعلان واحد فقط عند تثبيت التطبيق للمرة الأولى، وبعد ذلك لن تظهر أي إعلانات أخرى.",
+                "ميزة التحميل حالياً قيد التطوير. سيتم إضافتها وتفعيلها في التحديثات القادمة."};
+        popup("الأسئلة المتكررة").setItems(asks, (d, i) ->
+                popup(asks[i]).setMessage(answers[i]).setPositiveButton("فهمت ذلك", (x, y) -> questions()).show()
+        ).show();
+    }
+
+    private static final String PRIVACY =
+            "مقدمة:\nيلتزم تطبيق Cinema Plus بحماية خصوصية مستخدميه. لا يتم بيع البيانات الشخصية أو مشاركتها مع أي طرف ثالث.\n\n"
+            + "1. تقديم الخدمة:\nالتطبيق مجاني وخالٍ من الإعلانات المزعجة.\n\n"
+            + "2. البيانات المجمعة لتوثيق الحساب:\nنجمع البيانات التي تقدمها طواعية (الاسم، البريد الإلكتروني، النبذة، الصورة). تُخزن في Google Firebase، ويظهر اسمك وصورتك بجانب تعليقاتك.\n\n"
+            + "3. سياسة الإعلانات:\nالمنصة التي نعمل عليها تفرض إعلاناً واحداً فقط عند التثبيت الأولي.\n\n"
+            + "4. بيانات الاستخدام:\nنحفظ سجل المشاهدة والمفضلة لتقديم الخدمة.";
 
     private void signIn() {
         GetCredentialRequest request = new GetCredentialRequest.Builder()
@@ -401,6 +509,8 @@ public class AccountActivity extends Activity {
     private TextView button(String label, int color, View.OnClickListener click) {
         TextView view = text(label, 16, Color.WHITE);
         view.setTypeface(Typeface.DEFAULT_BOLD);
+        if (color == RED) view.setTextColor(Color.WHITE);
+        if (color == DARK && light()) color = Color.rgb(232, 232, 232);
         view.setBackground(round(color, 26));
         view.setOnClickListener(click);
         return view;
@@ -410,6 +520,8 @@ public class AccountActivity extends Activity {
         TextView view = new TextView(this);
         view.setText(value);
         view.setTextSize(sp);
+        if (light() && color == Color.WHITE) color = Color.BLACK;
+        else if (light() && color == Color.LTGRAY) color = Color.DKGRAY;
         view.setTextColor(color);
         view.setGravity(Gravity.CENTER);
         return view;
