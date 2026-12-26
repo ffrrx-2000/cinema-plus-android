@@ -873,9 +873,23 @@ public class PlayerActivity extends Activity {
 
     @Override
     public boolean dispatchKeyEvent(android.view.KeyEvent event) {
-        if (!MainActivity.isTv(this) || player == null || locked
-                || episodeSheet.getVisibility() == View.VISIBLE) {
+        if (!MainActivity.isTv(this) || player == null || locked) {
             return super.dispatchKeyEvent(event);
+        }
+        // قائمة الحلقات تتحرك بالأسهم، و"رجوع" يغلقها
+        if (episodeSheet.getVisibility() == View.VISIBLE) {
+            if (event.getKeyCode() == android.view.KeyEvent.KEYCODE_BACK) {
+                if (event.getAction() == android.view.KeyEvent.ACTION_UP) closeEpisodeSheet();
+                return true;
+            }
+            View current = getCurrentFocus();
+            if (current == null || !inside(current, episodeSheet)) {
+                if (event.getAction() == android.view.KeyEvent.ACTION_DOWN) focusEpisodes();
+                return true;
+            }
+            boolean handled = super.dispatchKeyEvent(event);
+            episodeSheet.post(this::focusEpisodes);
+            return handled;
         }
         if (!tvReady) {
             tvReady = true;
@@ -899,7 +913,10 @@ public class PlayerActivity extends Activity {
         boolean vertical = key == android.view.KeyEvent.KEYCODE_DPAD_UP || key == android.view.KeyEvent.KEYCODE_DPAD_DOWN;
         if (!media && (browsing || !(ok || left || right || vertical))) {
             if (browsing) resetHideTimer();
-            return super.dispatchKeyEvent(event);
+            boolean handled = super.dispatchKeyEvent(event);
+            // إذا فتح زر "الحلقات" القائمة ننقل التحديد إليها
+            episodeSheet.post(this::focusEpisodes);
+            return handled;
         }
         if (!down) return true;
         if (vertical) {
@@ -916,6 +933,13 @@ public class PlayerActivity extends Activity {
             showControls(true);
         }
         return true;
+    }
+
+    private void focusEpisodes() {
+        if (episodeSheet.getVisibility() != View.VISIBLE) return;
+        highlight(episodeSheet);
+        View current = getCurrentFocus();
+        if (current == null || !inside(current, episodeSheet)) episodeCards.requestFocus();
     }
 
     private boolean inside(View child, View parent) {
