@@ -224,12 +224,22 @@ public class PlayerActivity extends Activity {
                 GradientDrawable.Orientation.TOP_BOTTOM,
                 new int[]{0xEE080A10, 0x00080A10}));
 
+        LinearLayout names = new LinearLayout(this);
+        names.setOrientation(LinearLayout.VERTICAL);
+        names.setGravity(Gravity.CENTER_VERTICAL);
+        TextView brand = text("CINEMA+", 10, RED, true);
+        brand.setLetterSpacing(0.15f);
+        names.addView(brand);
         titleView = text(currentTitle, 16, Color.WHITE, true);
-        topBar.addView(titleView, new LinearLayout.LayoutParams(0, dp(46), 1));
+        titleView.setSingleLine(true);
+        names.addView(titleView);
+        topBar.addView(names, new LinearLayout.LayoutParams(0, dp(46), 1));
 
         FrameLayout close = iconBox(I_CLOSE, Color.WHITE);
+        close.setBackground(glass(dp(22)));
+        close.setPadding(dp(8), dp(8), dp(8), dp(8));
         close.setOnClickListener(v -> finish());
-        topBar.addView(close, new LinearLayout.LayoutParams(dp(48), dp(44)));
+        topBar.addView(close, new LinearLayout.LayoutParams(dp(44), dp(44)));
 
         root.addView(topBar, new FrameLayout.LayoutParams(-1, dp(58), Gravity.TOP));
 
@@ -243,8 +253,11 @@ public class PlayerActivity extends Activity {
         });
 
         FrameLayout playBox = new FrameLayout(this);
-        playBox.setBackground(round(RED, dp(50)));
+        GradientDrawable ring = round(RED, dp(50));
+        ring.setStroke(dp(4), 0x55E50914);
+        playBox.setBackground(ring);
         playBox.setElevation(dp(8));
+        playBox.setPadding(dp(14), dp(14), dp(14), dp(14));
 
         playIcon = new IconView(this, I_PLAY, Color.WHITE);
         playBox.addView(playIcon, new FrameLayout.LayoutParams(-1, -1));
@@ -262,34 +275,36 @@ public class PlayerActivity extends Activity {
             resetHideTimer();
         });
 
-        centerControls.addView(rewind, new LinearLayout.LayoutParams(dp(78), dp(76)));
-        LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(dp(78), dp(78));
-        pp.setMargins(dp(22), 0, dp(22), 0);
+        rewind.setBackground(glass(dp(33)));
+        forward.setBackground(glass(dp(33)));
+        centerControls.addView(rewind, new LinearLayout.LayoutParams(dp(66), dp(66)));
+        LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(dp(80), dp(80));
+        pp.setMargins(dp(34), 0, dp(34), 0);
         centerControls.addView(playBox, pp);
-        centerControls.addView(forward, new LinearLayout.LayoutParams(dp(78), dp(76)));
+        centerControls.addView(forward, new LinearLayout.LayoutParams(dp(66), dp(66)));
 
         root.addView(centerControls, new FrameLayout.LayoutParams(-2, dp(100), Gravity.CENTER));
 
         bottomPanel = new LinearLayout(this);
         bottomPanel.setOrientation(LinearLayout.VERTICAL);
-        bottomPanel.setPadding(dp(18), dp(8), dp(18), dp(12));
+        bottomPanel.setPadding(dp(16), dp(8), dp(16), dp(10));
         bottomPanel.setBackground(new GradientDrawable(
                 GradientDrawable.Orientation.BOTTOM_TOP,
                 new int[]{0xF2080A10, 0x00080A10}));
 
-        LinearLayout seekRow = new LinearLayout(this);
-        seekRow.setGravity(Gravity.CENTER_VERTICAL);
-
-        timeView = text("00:00 / 00:00", 11, Color.WHITE, false);
-        seekRow.addView(timeView, new LinearLayout.LayoutParams(dp(105), dp(34)));
+        timeView = text("00:00 / 00:00", 12, Color.WHITE, true);
+        timeView.setPadding(dp(14), 0, dp(14), 0);
+        bottomPanel.addView(timeView);
 
         progressBar = new SeekBar(this);
         progressBar.setMax(1000);
         progressBar.setProgressTintList(ColorStateList.valueOf(RED));
-        progressBar.setProgressBackgroundTintList(ColorStateList.valueOf(0x66FFFFFF));
-        progressBar.setThumbTintList(ColorStateList.valueOf(Color.WHITE));
-        seekRow.addView(progressBar, new LinearLayout.LayoutParams(0, dp(34), 1));
-        bottomPanel.addView(seekRow);
+        progressBar.setProgressBackgroundTintList(ColorStateList.valueOf(0x44FFFFFF));
+        GradientDrawable thumb = round(RED, dp(9));
+        thumb.setStroke(dp(3), Color.WHITE);
+        thumb.setSize(dp(16), dp(16));
+        progressBar.setThumb(thumb);
+        bottomPanel.addView(progressBar, new LinearLayout.LayoutParams(-1, dp(32)));
 
         progressBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override
@@ -353,21 +368,15 @@ public class PlayerActivity extends Activity {
 
     // تعريف واحد فقط للدالة؛ تم حذف التعريف المكرر الذي تسبب بفشل البناء.
     private FrameLayout seekButton(boolean forward) {
-        FrameLayout box = new FrameLayout(this);
-
-        LinearLayout content = new LinearLayout(this);
-        content.setOrientation(LinearLayout.VERTICAL);
-        content.setGravity(Gravity.CENTER);
-
-        IconView arrow = new IconView(this, forward ? I_FORWARD : I_BACK, Color.WHITE);
-        content.addView(arrow, new LinearLayout.LayoutParams(dp(42), dp(40)));
-
-        TextView seconds = text("10", 11, Color.WHITE, true);
-        seconds.setGravity(Gravity.CENTER);
-        content.addView(seconds, new LinearLayout.LayoutParams(-1, dp(18)));
-
-        box.addView(content, new FrameLayout.LayoutParams(-1, -1));
+        FrameLayout box = iconBox(forward ? I_FORWARD : I_BACK, Color.WHITE);
+        box.setPadding(dp(10), dp(10), dp(10), dp(10));
         return box;
+    }
+
+    private GradientDrawable glass(int radius) {
+        GradientDrawable shape = round(0x66000000, radius);
+        shape.setStroke(dp(1), 0x33FFFFFF);
+        return shape;
     }
 
     private void buildEpisodeSheet() {
@@ -710,21 +719,23 @@ public class PlayerActivity extends Activity {
     }
 
     private void addAction(LinearLayout parent, LinearLayout action) {
-        parent.addView(action, new LinearLayout.LayoutParams(0, dp(58), 1));
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(40), 1);
+        p.setMargins(dp(4), 0, dp(4), 0);
+        parent.addView(action, p);
     }
 
     private LinearLayout bottomButton(int iconType, String label) {
         LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
         box.setGravity(Gravity.CENTER);
-        box.setPadding(dp(3), dp(3), dp(3), dp(3));
+        box.setBackground(glass(dp(20)));
 
         IconView icon = new IconView(this, iconType, 0xFFFF4050);
-        TextView caption = text(label, 10, Color.WHITE, false);
+        TextView caption = text(label, 12, Color.WHITE, true);
         caption.setGravity(Gravity.CENTER);
+        caption.setPadding(dp(6), 0, dp(6), 0);
 
-        box.addView(icon, new LinearLayout.LayoutParams(-1, dp(34)));
-        box.addView(caption, new LinearLayout.LayoutParams(-1, dp(20)));
+        box.addView(icon, new LinearLayout.LayoutParams(dp(20), dp(20)));
+        box.addView(caption, new LinearLayout.LayoutParams(-2, -2));
         box.setClickable(true);
         box.setFocusable(true);
         return box;
@@ -942,78 +953,76 @@ public class PlayerActivity extends Activity {
 
             switch (iconType) {
                 case I_PLAY:
-                    paint.setStyle(Paint.Style.FILL);
-                    path(canvas, 17, 10, 17, 38, 37, 24, 17, 10);
+                    paint.setStyle(Paint.Style.FILL_AND_STROKE);
+                    paint.setStrokeWidth(5f);
+                    path(canvas, 17, 11, 17, 37, 38, 24, 17, 11);
                     break;
 
                 case I_PAUSE:
                     paint.setStyle(Paint.Style.FILL);
-                    canvas.drawRoundRect(13, 11, 20, 37, 2, 2, paint);
-                    canvas.drawRoundRect(28, 11, 35, 37, 2, 2, paint);
+                    canvas.drawRoundRect(12, 9, 20, 39, 4, 4, paint);
+                    canvas.drawRoundRect(28, 9, 36, 39, 4, 4, paint);
                     break;
 
                 case I_BACK:
-                    arc(canvas, 9, 8, 39, 39, 205, 275);
-                    path(canvas, 8, 10, 8, 20, 18, 19);
-                    break;
-
                 case I_FORWARD:
-                    arc(canvas, 9, 8, 39, 39, -25, 275);
-                    path(canvas, 40, 10, 40, 20, 30, 19);
+                    boolean next = iconType == I_FORWARD;
+                    arc(canvas, 6, 7, 42, 43, next ? -30 : -90, 300);
+                    if (next) path(canvas, 19, 2, 25, 7, 19, 12);
+                    else path(canvas, 29, 2, 23, 7, 29, 12);
+                    paint.setStyle(Paint.Style.FILL);
+                    paint.setTextSize(14);
+                    paint.setFakeBoldText(true);
+                    paint.setTextAlign(Paint.Align.CENTER);
+                    canvas.drawText("10", 24, 30, paint);
                     break;
 
                 case I_LOCK:
-                    canvas.drawRoundRect(11, 21, 37, 40, 4, 4, paint);
-                    arc(canvas, 15, 7, 33, 30, 180, 180);
-                    line(canvas, 24, 27, 24, 33);
-                    break;
-
                 case I_UNLOCK:
-                    canvas.drawRoundRect(11, 21, 37, 40, 4, 4, paint);
-                    arc(canvas, 15, 7, 33, 30, 180, 125);
-                    line(canvas, 24, 27, 24, 33);
+                    canvas.drawRoundRect(10, 21, 38, 43, 7, 7, paint);
+                    arc(canvas, 15, 6, 33, 26, 180, 180);
+                    line(canvas, 15, 16, 15, 21);
+                    if (iconType == I_LOCK) line(canvas, 33, 16, 33, 21);
+                    canvas.drawCircle(24, 30, 2.5f, paint);
+                    line(canvas, 24, 32, 24, 36);
                     break;
 
                 case I_VOLUME:
-                    path(canvas, 8, 19, 16, 19, 26, 11, 26, 37,
-                            16, 29, 8, 29, 8, 19);
-                    arc(canvas, 19, 13, 37, 35, -65, 130);
-                    arc(canvas, 19, 7, 43, 41, -65, 130);
+                    paint.setStyle(Paint.Style.FILL_AND_STROKE);
+                    path(canvas, 6, 18, 13, 18, 23, 9, 23, 39, 13, 30, 6, 30, 6, 18);
+                    paint.setStyle(Paint.Style.STROKE);
+                    arc(canvas, 18, 14, 36, 34, -55, 110);
+                    arc(canvas, 14, 6, 44, 42, -55, 110);
                     break;
 
                 case I_SETTINGS:
-                    canvas.drawCircle(24, 24, 7, paint);
-                    canvas.drawCircle(24, 24, 2, paint);
-                    for (int i = 0; i < 8; i++) {
-                        canvas.save();
-                        canvas.rotate(i * 45, 24, 24);
-                        line(canvas, 24, 4, 24, 10);
-                        line(canvas, 24, 38, 24, 44);
-                        canvas.restore();
-                    }
+                    line(canvas, 6, 12, 42, 12);
+                    line(canvas, 6, 24, 42, 24);
+                    line(canvas, 6, 36, 42, 36);
+                    paint.setStyle(Paint.Style.FILL);
+                    canvas.drawCircle(30, 12, 5.5f, paint);
+                    canvas.drawCircle(16, 24, 5.5f, paint);
+                    canvas.drawCircle(32, 36, 5.5f, paint);
                     break;
 
                 case I_EPISODES:
-                    canvas.drawRoundRect(8, 8, 40, 40, 5, 5, paint);
-                    line(canvas, 16, 17, 33, 17);
-                    line(canvas, 16, 24, 33, 24);
-                    line(canvas, 16, 31, 29, 31);
+                    canvas.drawRoundRect(6, 16, 42, 43, 7, 7, paint);
+                    line(canvas, 11, 10, 37, 10);
+                    line(canvas, 16, 4, 32, 4);
+                    paint.setStyle(Paint.Style.FILL_AND_STROKE);
+                    path(canvas, 20, 24, 20, 35, 30, 29.5f, 20, 24);
                     break;
 
                 case I_FULLSCREEN:
-                    line(canvas, 8, 18, 8, 8);
-                    line(canvas, 8, 8, 18, 8);
-                    line(canvas, 30, 8, 40, 8);
-                    line(canvas, 40, 8, 40, 18);
-                    line(canvas, 8, 30, 8, 40);
-                    line(canvas, 8, 40, 18, 40);
-                    line(canvas, 30, 40, 40, 40);
-                    line(canvas, 40, 30, 40, 40);
+                    path(canvas, 7, 17, 7, 7, 17, 7);
+                    path(canvas, 31, 7, 41, 7, 41, 17);
+                    path(canvas, 41, 31, 41, 41, 31, 41);
+                    path(canvas, 17, 41, 7, 41, 7, 31);
                     break;
 
                 case I_CLOSE:
-                    line(canvas, 15, 15, 33, 33);
-                    line(canvas, 33, 15, 15, 33);
+                    line(canvas, 12, 12, 36, 36);
+                    line(canvas, 36, 12, 12, 36);
                     break;
             }
 
