@@ -20,35 +20,61 @@ public class TvHomeActivity extends Activity {
     private static final String SITE = "https://ffrrx-2000.github.io/cinema-plas-bot/";
     private static final int RED = Color.rgb(229, 9, 20);
     private LinearLayout page;
+    private LinearLayout headerBox;
+    private Banner hero;
+    private View filler;
+    private Runnable pending;
     private List<Movie> all = new ArrayList<>();
     private final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
     private Runnable slide;
     private static final String KEY = "06f120992cfacd7c118f6e7086d23544";
 
     private static final class Movie {
-        String id, title, poster, mux, genres;
-        boolean series;
+        String id, title, poster, mux, genres, words;
+        boolean series, unavailable;
     }
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        getSharedPreferences("device", MODE_PRIVATE).edit().putBoolean("tv", true).apply();
+        int height = getResources().getDisplayMetrics().heightPixels;
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(Color.BLACK);
+        hero = new Banner();
+        hero.story.setMaxLines(2);
+        View fade = new View(this);
+        fade.setBackground(new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP,
+                new int[]{Color.BLACK, 0x00000000, 0x00000000}));
+        hero.view.addView(fade, 2, new FrameLayout.LayoutParams(-1, -1));
+        root.addView(hero.view, new FrameLayout.LayoutParams(-1, height * 58 / 100));
+
+        LinearLayout column = new LinearLayout(this);
+        column.setOrientation(LinearLayout.VERTICAL);
+        headerBox = new LinearLayout(this);
+        headerBox.setOrientation(LinearLayout.VERTICAL);
+        headerBox.setPadding(dp(32), dp(14), dp(32), 0);
+        column.addView(headerBox);
+        filler = new View(this);
+        column.addView(filler, new LinearLayout.LayoutParams(-1, Math.max(0, height * 58 / 100 - dp(70))));
         ScrollView scroll = new ScrollView(this);
-        scroll.setBackgroundColor(Color.BLACK);
+        scroll.setClipChildren(false);
         page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
         page.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        page.setPadding(dp(40), dp(24), dp(40), dp(40));
+        page.setPadding(dp(24), 0, dp(24), dp(30));
         page.setClipChildren(false);
-        scroll.setClipChildren(false);
         scroll.addView(page);
-        setContentView(scroll);
+        column.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        root.addView(column);
+        setContentView(root);
         load();
     }
 
     private void load() {
         page.removeAllViews();
-        page.addView(header());
+        headerBox.removeAllViews();
+        headerBox.addView(header());
         ProgressBar spinner = new ProgressBar(this);
         page.addView(spinner);
         new Thread(() -> {
@@ -79,22 +105,38 @@ public class TvHomeActivity extends Activity {
     private static List<Movie> parse(String html) {
         List<Movie> movies = new ArrayList<>();
         Set<String> seen = new HashSet<>();
-        Pattern links = Pattern.compile("movie\\.html\\?tmdb=(\\d+)&(?:amp;)?mux=([A-Za-z0-9_-]+)|series/(\\d+)\\.html");
+        Pattern links = Pattern.compile("movie\\.html\\?tmdb=(\\d+)&(?:amp;)?mux=([A-Za-z0-9_-]+)|series/(\\d+)\\.html|href=\"go:(\\d+)\"");
         for (String card : html.split("class=\"card-wrapper\"")) {
             Matcher link = links.matcher(card);
             Matcher image = Pattern.compile("<img[^>]*?\\ssrc=\"(http[^\"]+)\"").matcher(card);
             if (!link.find() || !image.find()) continue;
             Movie movie = new Movie();
-            movie.series = link.group(3) != null;
-            movie.id = movie.series ? link.group(3) : link.group(1);
+            movie.unavailable = link.group(4) != null;
+            movie.series = link.group(3) != null
+                    || movie.unavailable && attribute(card, "data-type").contains("مسلسل");
+            movie.id = movie.unavailable ? link.group(4) : link.group(3) != null ? link.group(3) : link.group(1);
             movie.mux = link.group(2);
             movie.poster = image.group(1);
             movie.title = attribute(card, "data-title");
-            if (movie.title.isEmpty()) movie.title = attribute(card, "alt");
+            if (movie.title.isEmpty()) {
+                Matcher shown = Pattern.compile("card-details-title\">([^<]+)").matcher(card);
+                movie.title = shown.find() ? shown.group(1) : attribute(card, "alt").replace("فيلم: ", "");
+            }
             movie.genres = attribute(card, "data-genre");
+            // روابط go: لا تظهر، لأنها بلا رابط تشغيل
+            if (movie.unavailable) continue;
+            Matcher shown = Pattern.compile("card-details-title\">([^<]+)").matcher(card);
+            movie.words = normalize(movie.title + " " + (shown.find() ? shown.group(1) : ""));
             if (seen.add(movie.series + movie.id)) movies.add(movie);
         }
         return movies;
+    }
+
+    // يتجاهل الهمزات والتاء المربوطة والرموز عند البحث
+    private static String normalize(String value) {
+        return value.toLowerCase(Locale.ROOT).replace("&#39;", "").replace("&amp;", "&")
+                .replaceAll("[أإآ]", "ا").replace('ة', 'ه').replace('ى', 'ي')
+                .replaceAll("[\\p{Mn}:'’\\-_.]", "").replaceAll("\\s+", " ").trim();
     }
 
     private static String attribute(String card, String name) {
@@ -112,16 +154,26 @@ public class TvHomeActivity extends Activity {
     private void render() {
         handler.removeCallbacksAndMessages(null);
         page.removeAllViews();
-        page.addView(header());
+        headerBox.removeAllViews();
+        headerBox.addView(header());
+        hero.view.setVisibility(tab == 0 ? View.VISIBLE : View.GONE);
+        filler.setVisibility(tab == 0 ? View.VISIBLE : View.GONE);
         List<Movie> films = new ArrayList<>(), shows = new ArrayList<>();
-        for (Movie movie : all) (movie.series ? shows : films).add(movie);
+        for (Movie movie : all) {
+            if (!movie.unavailable) (movie.series ? shows : films).add(movie);
+        }
         if (tab == 1) {
             grid(films);
         } else if (tab == 2) {
             grid(shows);
         } else {
-            if (!films.isEmpty()) slider(films.subList(0, Math.min(6, films.size())));
+            if (!films.isEmpty()) hero.bind(films.get(0));
             row("أحدث الأفلام", films);
+            View first = page.getChildAt(1);
+            if (first instanceof HorizontalScrollView) {
+                LinearLayout line = (LinearLayout) ((HorizontalScrollView) first).getChildAt(0);
+                if (line.getChildCount() > 0) line.post(line.getChildAt(0)::requestFocus);
+            }
             if (!shows.isEmpty()) row("المسلسلات", shows);
             Map<String, List<Movie>> genres = new LinkedHashMap<>();
             for (Movie movie : films) {
@@ -145,7 +197,7 @@ public class TvHomeActivity extends Activity {
         scroll.setClipChildren(false);
         scroll.setClipToPadding(false);
         LinearLayout line = new LinearLayout(this);
-        line.setPadding(dp(16), dp(18), dp(16), dp(18));
+        line.setPadding(dp(12), dp(12), dp(12), dp(12));
         line.setClipChildren(false);
         line.setClipToPadding(false);
         more(line, movies, 12);
@@ -233,13 +285,14 @@ public class TvHomeActivity extends Activity {
             ring.setStroke(dp(3), focused ? Color.WHITE : Color.TRANSPARENT);
             ring.setCornerRadius(dp(12));
             v.setBackground(ring);
-            name.setVisibility(focused ? View.VISIBLE : View.INVISIBLE);
+            name.setVisibility(focused && tab != 0 ? View.VISIBLE : View.INVISIBLE);
+            if (focused) preview(movie);
             v.setElevation(focused ? dp(10) : 0);
             v.animate().scaleX(focused ? 1.1f : 1f).scaleY(focused ? 1.1f : 1f).setDuration(140);
         });
         box.setOnClickListener(v -> details(movie));
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(136), dp(201));
-        p.setMargins(dp(12), 0, dp(12), 0);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(112), dp(166));
+        p.setMargins(dp(8), 0, dp(8), 0);
         box.setLayoutParams(p);
         return box;
     }
@@ -268,6 +321,7 @@ public class TvHomeActivity extends Activity {
                                 .put("url", "https://stream.mux.com/" + m.group(3) + ".m3u8"));
                     }
                 }
+                addDetails(show, list, names);
                 runOnUiThread(() -> {
                     if (isDestroyed()) return;
                     if (names.isEmpty()) {
@@ -289,6 +343,44 @@ public class TvHomeActivity extends Activity {
                 runOnUiThread(() -> Toast.makeText(this, "تعذّر تحميل الحلقات", Toast.LENGTH_SHORT).show());
             }
         }).start();
+    }
+
+    // صور الحلقات وأسماؤها من TMDB
+    private void addDetails(Movie show, org.json.JSONArray list, List<String> names) {
+        Map<Integer, org.json.JSONArray> seasons = new HashMap<>();
+        for (int i = 0; i < list.length(); i++) {
+            org.json.JSONObject episode = list.optJSONObject(i);
+            int season = episode.optInt("season");
+            if (!seasons.containsKey(season)) {
+                org.json.JSONArray found = new org.json.JSONArray();
+                try (InputStream in = new URL("https://api.themoviedb.org/3/tv/" + show.id + "/season/" + season
+                        + "?language=ar&api_key=" + KEY).openStream()) {
+                    ByteArrayOutputStream out = new ByteArrayOutputStream();
+                    byte[] buffer = new byte[8192];
+                    int n;
+                    while ((n = in.read(buffer)) != -1) out.write(buffer, 0, n);
+                    org.json.JSONArray read = new org.json.JSONObject(out.toString("UTF-8")).optJSONArray("episodes");
+                    if (read != null) found = read;
+                } catch (Exception ignored) {
+                }
+                seasons.put(season, found);
+            }
+            org.json.JSONArray details = seasons.get(season);
+            for (int j = 0; j < details.length(); j++) {
+                org.json.JSONObject info = details.optJSONObject(j);
+                if (info.optInt("episode_number") != episode.optInt("episode")) continue;
+                try {
+                    String title = "الحلقة " + episode.optInt("episode") + "  •  " + info.optString("name");
+                    episode.put("title", title);
+                    if (!info.isNull("still_path")) {
+                        episode.put("poster", "https://image.tmdb.org/t/p/w300" + info.optString("still_path"));
+                    }
+                    names.set(i, "الموسم " + season + "  •  " + title);
+                } catch (org.json.JSONException ignored) {
+                }
+                break;
+            }
+        }
     }
 
     // CINEMA+ يساراً وزر البحث يميناً
@@ -378,7 +470,8 @@ public class TvHomeActivity extends Activity {
                     org.json.JSONObject data = new org.json.JSONObject(out.toString("UTF-8"));
                     String date = data.optString(next.series ? "first_air_date" : "release_date");
                     String line = String.format(Locale.US, "IMDb %.1f", data.optDouble("vote_average", 0))
-                            + (date.length() >= 4 ? "  •  " + date.substring(0, 4) : "");
+                            + (date.length() >= 4 ? "   " + date.substring(0, 4) : "")
+                            + (next.series ? "   مسلسل   " : "   فيلم   ") + next.genres.replace("|", "، ");
                     runOnUiThread(() -> {
                         if (movie != next || isDestroyed()) return;
                         title.setText(data.optString(next.series ? "name" : "title", next.title));
@@ -393,55 +486,13 @@ public class TvHomeActivity extends Activity {
         }
     }
 
-    private void slider(List<Movie> featured) {
-        Banner banner = new Banner();
-        TextView dots = label("", 16, Color.WHITE);
-        dots.setTextDirection(View.TEXT_DIRECTION_LTR);
-        banner.view.addView(dots, new FrameLayout.LayoutParams(-2, -2, Gravity.LEFT | Gravity.BOTTOM));
-        dots.setPadding(dp(20), 0, 0, dp(14));
-        int[] current = {0};
-        Runnable draw = () -> {
-            banner.bind(featured.get(current[0]));
-            StringBuilder marks = new StringBuilder();
-            for (int i = 0; i < featured.size(); i++) marks.append(i == current[0] ? "● " : "○ ");
-            dots.setText(marks);
+    // تتحدث الصورة الكبيرة بعد الوقوف على البطاقة قليلاً
+    private void preview(Movie movie) {
+        if (pending != null) handler.removeCallbacks(pending);
+        pending = () -> {
+            if (hero.movie != movie) hero.bind(movie);
         };
-        draw.run();
-        handler.removeCallbacksAndMessages(null);
-        slide = new Runnable() {
-            @Override
-            public void run() {
-                current[0] = (current[0] + 1) % featured.size();
-                draw.run();
-                handler.postDelayed(this, 7000);
-            }
-        };
-        handler.postDelayed(slide, 7000);
-
-        banner.view.setFocusable(true);
-        banner.view.setOnClickListener(v -> details(banner.movie));
-        banner.view.setOnKeyListener((v, key, event) -> {
-            if (key != KeyEvent.KEYCODE_DPAD_LEFT && key != KeyEvent.KEYCODE_DPAD_RIGHT) return false;
-            if (event.getAction() == KeyEvent.ACTION_DOWN) {
-                int step = key == KeyEvent.KEYCODE_DPAD_LEFT ? 1 : featured.size() - 1;
-                current[0] = (current[0] + step) % featured.size();
-                draw.run();
-                handler.removeCallbacks(slide);
-                handler.postDelayed(slide, 7000);
-            }
-            return true;
-        });
-        banner.view.setPadding(dp(3), dp(3), dp(3), dp(3));
-        banner.view.setOnFocusChangeListener((v, focused) -> {
-            GradientDrawable border = new GradientDrawable();
-            border.setStroke(dp(3), focused ? RED : 0xFF222222);
-            v.setBackground(border);
-        });
-        int height = getResources().getDisplayMetrics().heightPixels;
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, height * 55 / 100);
-        p.topMargin = dp(14);
-        page.addView(banner.view, p);
-        banner.view.post(banner.view::requestFocus);
+        handler.postDelayed(pending, 300);
     }
 
     private void details(Movie movie) {
@@ -449,7 +500,9 @@ public class TvHomeActivity extends Activity {
         android.app.Dialog dialog = new android.app.Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
         Banner banner = new Banner();
         banner.story.setMaxLines(6);
-        TextView watch = pill(movie.series ? "▶  الحلقات" : "▶  شاهد الآن", RED, v -> {
+        TextView watch = pill(movie.unavailable ? "غير متوفر حالياً"
+                : movie.series ? "▶  الحلقات" : "▶  شاهد الآن", movie.unavailable ? 0xFF333333 : RED, v -> {
+            if (movie.unavailable) return;
             if (movie.series) {
                 episodes(movie);
                 return;
@@ -481,15 +534,20 @@ public class TvHomeActivity extends Activity {
         input.setTextColor(Color.WHITE);
         input.setHintTextColor(Color.GRAY);
         input.setSingleLine(true);
-        input.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        input.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+                | android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI);
         box.addView(input, new LinearLayout.LayoutParams(-1, -2));
         TextView status = label("", 15, Color.GRAY);
         box.addView(status);
-        HorizontalScrollView scroll = new HorizontalScrollView(this);
+        ScrollView scroll = new ScrollView(this);
+        scroll.setClipChildren(false);
         LinearLayout results = new LinearLayout(this);
-        results.setPadding(dp(10), dp(16), dp(10), dp(16));
+        results.setOrientation(LinearLayout.VERTICAL);
+        results.setClipChildren(false);
+        results.setPadding(dp(10), dp(10), dp(10), dp(30));
         scroll.addView(results);
-        box.addView(scroll);
+        box.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        int columns = Math.max(3, (getResources().getDisplayMetrics().widthPixels - dp(100)) / dp(128));
         input.addTextChangedListener(new android.text.TextWatcher() {
             @Override
             public void beforeTextChanged(CharSequence c, int a, int b, int d) {
@@ -501,15 +559,17 @@ public class TvHomeActivity extends Activity {
 
             @Override
             public void afterTextChanged(android.text.Editable text) {
-                String query = text.toString().trim().toLowerCase(Locale.ROOT);
+                String query = normalize(text.toString());
                 results.removeAllViews();
+                results.setTag(null);
                 status.setText("");
                 if (query.length() < 2) return;
+                List<Movie> found = new ArrayList<>();
                 for (Movie movie : all) {
-                    if (movie.title.toLowerCase(Locale.ROOT).contains(query)) results.addView(card(movie));
-                    if (results.getChildCount() == 30) break;
+                    if (movie.words.contains(query)) found.add(movie);
                 }
-                if (results.getChildCount() == 0) status.setText("لا توجد نتائج");
+                status.setText(found.isEmpty() ? "لا توجد نتائج" : "النتائج: " + found.size());
+                if (!found.isEmpty()) gridRows(results, found, columns, 0);
             }
         });
         dialog.setContentView(box);
