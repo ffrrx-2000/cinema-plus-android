@@ -359,6 +359,7 @@ public class AccountActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         root.setBackgroundColor(back);
+        root.setFitsSystemWindows(true); // لا يدخل المحتوى تحت شريط الهاتف
 
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
@@ -367,19 +368,31 @@ public class AccountActivity extends Activity {
         brand.setTypeface(Typeface.create("sans-serif-black", Typeface.NORMAL));
         brand.setGravity(Gravity.START);
         top.addView(brand, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView gear = text("⚙\uFE0E", 26, Color.WHITE);
-        gear.setOnClickListener(v -> settings());
+        ImageView gear = new ImageView(this);
+        gear.setImageDrawable(new SettingsScreen.Icon(SettingsScreen.GEAR, light() ? Color.BLACK : Color.WHITE));
+        gear.setPadding(dp(8), dp(8), dp(8), dp(8));
+        gear.setOnClickListener(v -> new SettingsScreen(this, light(), () -> {
+            getSharedPreferences("settings", MODE_PRIVATE).edit().putBoolean("light", !light()).apply();
+            show();
+        }).show());
         top.addView(gear, new LinearLayout.LayoutParams(dp(44), dp(44)));
         root.addView(top);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
 
         LinearLayout nav = new LinearLayout(this);
-        TextView home = text("⌂\nالرئيسية", 13, Color.GRAY);
+        TextView home = text("الرئيسية", 13, Color.GRAY);
         home.setOnClickListener(v -> go("index.html"));
-        TextView discover = text("◎\nاكتشف", 13, Color.GRAY);
+        TextView discover = text("اكتشف", 13, Color.GRAY);
         discover.setOnClickListener(v -> go("discover.html"));
-        TextView mine = text("●\nحسابي", 13, RED);
-        for (TextView item : new TextView[]{home, discover, mine}) {
+        TextView mine = text("حسابي", 13, RED);
+        TextView[] items = {home, discover, mine};
+        int[] icons = {SettingsScreen.HOME, SettingsScreen.COMPASS, SettingsScreen.USER};
+        for (int i = 0; i < 3; i++) {
+            TextView item = items[i];
+            SettingsScreen.Icon icon = new SettingsScreen.Icon(icons[i], item == mine ? RED : Color.GRAY);
+            icon.setBounds(0, 0, dp(24), dp(24));
+            item.setCompoundDrawables(null, icon, null, null);
+            item.setPadding(0, dp(8), 0, 0);
             nav.addView(item, new LinearLayout.LayoutParams(0, dp(60), 1));
         }
         root.addView(nav);
@@ -390,65 +403,6 @@ public class AccountActivity extends Activity {
         setResult(RESULT_OK, new Intent().putExtra("js", "location.href='" + file + "'"));
         finish();
     }
-
-    private android.app.AlertDialog.Builder popup(String title) {
-        return new android.app.AlertDialog.Builder(this, light()
-                ? android.R.style.Theme_Material_Light_Dialog_Alert
-                : android.R.style.Theme_Material_Dialog_Alert).setTitle(title);
-    }
-
-    private void settings() {
-        String[] options = {light() ? "الوضع الداكن" : "الوضع الفاتح", "الأسئلة المتكررة", "سياسة الخصوصية", "حول التطبيق"};
-        popup("الإعدادات").setItems(options, (d, which) -> {
-            if (which == 0) {
-                getSharedPreferences("settings", MODE_PRIVATE).edit().putBoolean("light", !light()).apply();
-                show();
-            } else if (which == 1) {
-                questions();
-            } else if (which == 2) {
-                popup("سياسة الخصوصية").setMessage(PRIVACY).setPositiveButton("فهمت ذلك", null).show();
-            } else {
-                popup("حول التطبيق").setMessage("Cinema Plus\nالإصدار v2.0\n\nمنصة ترفيهية لمشاهدة أحدث الأفلام والمسلسلات بجودة عالية. تم تصميم هذا التطبيق لتوفير أفضل تجربة مشاهدة.\n\n© 2025 جميع الحقوق محفوظة للمطور")
-                        .setPositiveButton("فهمت ذلك", null).show();
-            }
-        }).show();
-    }
-
-    private void questions() {
-        String[] asks = {
-                "ما هو Cinema Plus؟",
-                "لماذا لا تظهر دقة 1080p في خيارات الجودة؟",
-                "هل التطبيق يحتوي على إعلانات مزعجة؟",
-                "متى ستتم إضافة ميزة تحميل الأفلام والمسلسلات؟",
-                "ما هو العدد الكلي للنقاط المطلوبة للوصول إلى أعلى مستوى وهو 'الماستر'؟",
-                "كيف يمكنني الحصول على شارة التوثيق (العلامة الزرقاء) بجوار اسمي؟",
-                "لماذا لا تظهر صور الأفلام (البوسترات) في بعض الأحيان؟",
-                "ما هي الأجهزة المدعومة لتشغيل التطبيق؟",
-                "هل يمكنني تشغيل المحتوى على التلفزيون (Casting/Mirroring)؟",
-                "ماذا أفعل إذا توقف الفيلم عن العمل أو واجهت مشكلة في التشغيل؟",
-                "هل يتم تحديث المحتوى بانتظام؟",
-                "كيف أحصل على النقاط لفتح المميزات الحصرية؟",
-                "كيف أبلغ عن مشكلة فنية؟"};
-        String[] answers = {
-                "Cinema Plus هو تطبيق لمشاهدة الأفلام والمسلسلات بجودة عالية وتقديم تجربة مستخدم فريدة.",
-                "نحن نعتمد في عرض الجودة على الدقة الأصلية المتاحة في ملفات السيرفر. أي رقم جودة تراه هو انعكاس للدقة الحقيقية للمحتوى، ولا نستخدم أرقاماً وهمية لإيهام المستخدمين بدقة غير موجودة.",
-                "نسعى لتقديم تجربة خالية من الإزعاج. المنصة التي نعمل عليها تفرض ظهور إعلان واحد فقط عند تثبيت التطبيق للمرة الأولى من قبل المستخدم، وبعد ذلك لن تظهر أي إعلانات أخرى.",
-                "ميزة التحميل حالياً قيد التطوير. سيتم إضافتها تدريجياً وتفعيلها للمستخدمين في التحديثات القادمة لضمان أفضل أداء واستقرار للميزة.",
-                "مستوى الماستر (Master) هو أعلى تصنيف في نظام التقدم ويتطلب جمع 10,000 نقطة أو أكثر. بمجرد وصولك لهذا المستوى، تكون قد فتحت جميع المميزات الحصرية في التطبيق.",
-                "يتم منح شارة التوثيق تلقائياً عند إكمال ملفك الشخصي بالكامل. يجب عليك تعبئة جميع الحقول المطلوبة (الاسم، المعرف، البريد الإلكتروني، وتعيين صورة شخصية)، وعند إكمالها ستحصل على الشارة ومكافأة +150 نقطة فوراً.",
-                "في بعض الأحيان، قد تواجه مشكلة في عرض صور المحتوى (البوسترات) بسبب القيود الجغرافية المفروضة من مزودي الصور في بلدك، أو بسبب حجب خدمات الإنترنت لبعض خوادم الصور. الحل المقترح: هو تفعيل تطبيق VPN على أي دولة أوروبية أو أمريكية، حيث سيتم تحميل الصور بشكل طبيعي وموثوق.",
-                "التطبيق يدعم حالياً أجهزة Android ونسخ Android TV. نعمل على توسيع التوافق ليشمل المزيد من المنصات قريباً.",
-                "نعم، يمكنك بث المحتوى من هاتفك إلى شاشة التلفزيون باستخدام ميزة Cast أو Mirroring (انعكاس الشاشة) المدعومة في جهازك.",
-                "يُرجى محاولة مسح ذاكرة التخزين المؤقت (Cache) للتطبيق، أو التحقق من اتصالك بالإنترنت. إذا استمرت المشكلة، يمكنك الإبلاغ عن المحتوى مباشرة أو التواصل معنا عبر صفحة 'اتصل بنا'.",
-                "نعم، يلتزم فريقنا بإضافة أحدث الأفلام والمسلسلات بشكل يومي ومستمر لضمان توفير مكتبة ضخمة ومتجددة للمستخدمين.",
-                "يمكنك كسب النقاط من خلال مشاهدة الأفلام بالكامل، إضافة أفلام للمفضلة، وإكمال ملفك الشخصي، بالإضافة إلى المكافآت اليومية والأسبوعية.",
-                "يمكنك استخدام رابط 'اتصل بنا' الموجود في صفحة حسابي للتواصل المباشر مع فريق الدعم عبر Telegram."};
-        popup("الأسئلة المتكررة").setItems(asks, (d, i) ->
-                popup(asks[i]).setMessage(answers[i]).setPositiveButton("فهمت ذلك", (x, y) -> questions()).show()
-        ).show();
-    }
-
-    private static final String PRIVACY = "مقدمة: يلتزم تطبيق Cinema Plus بحماية خصوصية مستخدميه. نؤكد أن البيانات الشخصية يتم التعامل معها بمنتهى السرية ولا يتم بيعها أو مشاركتها مع أي طرف ثالث.\n\n1. نموذج تقديم الخدمة وخلوها من الإعلانات:\n\nتتمثل مهمة التطبيق الأساسية في توفير تجربة مشاهدة سينمائية ممتازة ومريحة بدون مقابل مادي وخالية من الإعلانات المزعجة. ولتحقيق ذلك، يقوم التطبيق بسحب الأفلام والمسلسلات من مصادر خارجية قد تحتوي على عدد كبير من الإعلانات (مثل المواقع التي تفرض أكثر من 10 إعلانات)، ثم يتم إعادة رفعها وتخزينها على خوادمنا الخاصة لضمان مشاهدة سلسلة، آمنة، وخالية من أي متطلبات مالية أو إعلانية للمستخدم.\n\n2. البيانات المجمعة لتوثيق الحساب:\n\nنقوم بجمع البيانات التي تقدمها طواعية في ملفك الشخصي (مثل الاسم، البريد الإلكتروني، المعرف، والصورة الشخصية) لغرض **توثيق الحساب** وتوفير تجربة مستخدم فريدة.\n\n3. سياسة الإعلانات:\n\nالتطبيق خالٍ تماماً من الإعلانات المزعجة. المنصة التي نعمل عليها تفرض إعلاناً واحداً فقط عند التثبيت الأولي للتطبيق، ولن تظهر بعدها أي إعلانات أخرى.\n\n4. بيانات الاستخدام:\n\nنقوم بجمع بيانات غير شخصية مثل سجل المشاهدة ومستوى النقاط لتطوير الخدمة وتوفير المحتوى الأنسب لك.";
 
     private void signIn() {
         GetCredentialRequest request = new GetCredentialRequest.Builder()
