@@ -1,3 +1,4 @@
+
 package com.cinemaplus.app;
 
 import android.app.Activity;
@@ -240,10 +241,15 @@ public class AccountActivity extends Activity {
         page.addView(buttons, size(-1, -2, 16));
 
         LinearLayout tabs = new LinearLayout(this);
-        String[][] names = {{"favorites", "المفضلة"}, {"watchLater", "لاحقاً"}, {"watchHistory", "متابعة المشاهدة"}};
+        String[][] names = {
+                {"favorites", "المفضلة"},
+                {"watchLater", "لاحقاً"},
+                {"watchHistory", "متابعة المشاهدة"},
+                {"downloads", "التنزيلات"}
+        };
         for (String[] entry : names) {
             boolean selected = tab.equals(entry[0]);
-            TextView view = text(entry[1], 14, selected ? Color.WHITE : Color.GRAY);
+            TextView view = text(entry[1], 12, selected ? Color.WHITE : Color.GRAY);
             if (selected) view.setTextColor(Color.WHITE);
             view.setBackground(round(selected ? RED : Color.TRANSPARENT, 20));
             view.setOnClickListener(v -> {
@@ -257,6 +263,11 @@ public class AccountActivity extends Activity {
     }
 
     private void grid() {
+        if ("downloads".equals(tab)) {
+            downloadsGrid();
+            return;
+        }
+
         List<Map.Entry<String, Object>> list = new ArrayList<>(items(tab).entrySet());
         Collections.sort(list, (a, b) -> Long.compare(time(b.getValue()), time(a.getValue())));
         if (list.isEmpty()) {
@@ -283,7 +294,6 @@ public class AccountActivity extends Activity {
             PosterCache.load(this, String.valueOf(movie.get("poster")).replace("/original/", "/w342/"), image);
             cell.addView(image, new FrameLayout.LayoutParams(-1, width * 3 / 2));
 
-            // شريط يبين أين توقفت
             String url = "https://stream.mux.com/" + mux + ".m3u8";
             int percent = getSharedPreferences("resume", MODE_PRIVATE).getInt(url + "#percent", 0);
             if (tab.equals("watchHistory") && !mux.isEmpty() && percent > 0) {
@@ -308,6 +318,103 @@ public class AccountActivity extends Activity {
             name.setEllipsize(android.text.TextUtils.TruncateAt.END);
             card.addView(name, size(-1, -2, 4));
             row.addView(card, new LinearLayout.LayoutParams(width, -2));
+        }
+    }
+
+    // عرض التنزيلات من التخزين المحلي، دون الاعتماد على الإنترنت أو Firestore
+    private void downloadsGrid() {
+        JSONArray movies = OfflineDownloadStore.getMovies(this);
+
+        if (movies.length() == 0) {
+            page.addView(text("لا توجد أفلام تم تنزيلها", 15, Color.GRAY),
+                    size(-1, -2, 40));
+            return;
+        }
+
+        int width = (getResources().getDisplayMetrics().widthPixels - dp(40)) / 3;
+        LinearLayout row = null;
+        int column = 0;
+
+        for (int i = 0; i < movies.length(); i++) {
+            JSONObject movie = movies.optJSONObject(i);
+            if (movie == null) continue;
+
+            if (column % 3 == 0) {
+                row = new LinearLayout(this);
+                row.setGravity(Gravity.TOP);
+                page.addView(row, size(-1, -2, 8));
+            }
+
+            String id = movie.optString("id");
+            String title = movie.optString("title");
+            String poster = movie.optString("poster");
+            String status = movie.optString("status", "queued");
+            int percent = Math.max(0, Math.min(100, movie.optInt("percent", 0)));
+
+            LinearLayout card = new LinearLayout(this);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setPadding(dp(3), 0, dp(3), dp(8));
+
+            ImageView image = new ImageView(this);
+            image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            image.setBackground(round(DARK, 8));
+            image.setClipToOutline(true);
+
+            if (!poster.isEmpty()) {
+                PosterCache.load(this,
+                        poster.replace("/original/", "/w342/"), image);
+            }
+
+            card.addView(image, new LinearLayout.LayoutParams(
+                    -1, width * 3 / 2));
+
+            TextView name = text(title, 12, Color.WHITE);
+            name.setMaxLines(2);
+            name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            card.addView(name, size(-1, -2, 5));
+
+            String stateText;
+            if ("completed".equals(status)) {
+                stateText = "مكتمل";
+            } else if ("downloading".equals(status)) {
+                stateText = "جارٍ التنزيل " + percent + "%";
+            } else if ("failed".equals(status)) {
+                stateText = "فشل التنزيل";
+            } else if ("removing".equals(status)) {
+                stateText = "جارٍ الحذف";
+            } else if ("stopped".equals(status)) {
+                stateText = "متوقف";
+            } else {
+                stateText = "بانتظار التنزيل";
+            }
+
+            TextView state = text(stateText, 10,
+                    "completed".equals(status) ? Color.rgb(70, 190, 100) : Color.LTGRAY);
+            card.addView(state, size(-1, -2, 4));
+
+            if (!"completed".equals(status)) {
+                ProgressBar progress = new ProgressBar(
+                        this, null, android.R.attr.progressBarStyleHorizontal);
+                progress.setMax(100);
+                progress.setProgress(percent);
+                card.addView(progress, size(-1, dp(5), 5));
+            }
+
+            TextView delete = button("حذف", DARK, v -> {
+                new android.app.AlertDialog.Builder(this)
+                        .setMessage("هل تريد حذف هذا الفيلم من التنزيلات؟")
+                        .setNegativeButton("إلغاء", null)
+                        .setPositiveButton("حذف", (dialog, which) -> {
+                            OfflineDownloadStore.remove(this, id);
+                            profile(FirebaseAuth.getInstance().getCurrentUser());
+                        })
+                        .show();
+            });
+            delete.setTextSize(11);
+            card.addView(delete, size(-1, dp(34), 6));
+
+            row.addView(card, new LinearLayout.LayoutParams(width, -2));
+            column++;
         }
     }
 
@@ -359,7 +466,7 @@ public class AccountActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         root.setBackgroundColor(back);
-        root.setFitsSystemWindows(true); // لا يدخل المحتوى تحت شريط الهاتف
+        root.setFitsSystemWindows(true);
 
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
@@ -432,7 +539,6 @@ public class AccountActivity extends Activity {
                 });
     }
 
-    // ينفذ على الخيط الرئيسي ويعمل على كل إصدارات أندرويد
     private java.util.concurrent.Executor uiExecutor() {
         return this::runOnUiThread;
     }
@@ -460,7 +566,6 @@ public class AccountActivity extends Activity {
 
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
-        // يعيد تغييرات المفضلة والسجل إلى الشاشة الرئيسية
         if (data != null) setResult(RESULT_OK, data);
     }
 
