@@ -171,7 +171,12 @@ public class PlayerActivity extends Activity {
                 .build();
         playerView.setPlayer(player);
         player.setMediaItem(OfflineDownloadStore.playbackItem(this, mediaUrl));
+        // إغلاق مشغل سابق ما زال في النافذة المصغرة
+        PlayerActivity old = last == null ? null : last.get();
+        if (old != null && old != this) old.finish();
+        last = new java.lang.ref.WeakReference<>(this);
         resume(mediaUrl);
+        syncResume(mediaUrl);
         player.prepare();
         player.play();
 
@@ -537,6 +542,7 @@ public class PlayerActivity extends Activity {
                     savePosition();
                     player.setMediaItem(MediaItem.fromUri(url));
                     resume(url);
+                    syncResume(url);
                     player.prepare();
                     player.play();
                     showControls(true);
@@ -872,6 +878,51 @@ public class PlayerActivity extends Activity {
                 .putLong(url, finished ? 0 : position)
                 .putInt(url + "#percent", finished ? 100 : (int) (position * 100 / duration))
                 .apply();
+        ProgressSync.push(this, url, finished ? 0 : position,
+                finished ? 100 : (int) (position * 100 / duration));
+    }
+
+    // يأخذ الموضع الأحدث من جهاز آخر
+    private void syncResume(String url) {
+        com.google.firebase.firestore.DocumentReference doc = ProgressSync.doc();
+        if (doc == null) return;
+        long start = player.getCurrentPosition();
+        doc.get().addOnSuccessListener(saved -> {
+            ProgressSync.pull(this, saved);
+            long position = getSharedPreferences("resume", MODE_PRIVATE).getLong(url, 0);
+            if (player != null && position > 0 && Math.abs(position - start) > 5000
+                    && Math.abs(player.getCurrentPosition() - start) < 15000) {
+                player.seekTo(position);
+            }
+        });
+    }
+
+    private static java.lang.ref.WeakReference<PlayerActivity> last;
+
+    @Override
+    protected void onUserLeaveHint() {
+        super.onUserLeaveHint();
+        if (android.os.Build.VERSION.SDK_INT >= 26 && player != null && player.isPlaying()
+                && !MainActivity.isTv(this) && getPackageManager().hasSystemFeature(
+                        android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
+            try {
+                enterPictureInPictureMode(new android.app.PictureInPictureParams.Builder()
+                        .setAspectRatio(new android.util.Rational(16, 9)).build());
+            } catch (IllegalStateException ignored) {
+            }
+        }
+    }
+
+    @Override
+    public void onPictureInPictureModeChanged(boolean pip, android.content.res.Configuration config) {
+        super.onPictureInPictureModeChanged(pip, config);
+        if (pip) {
+            showControls(false);
+            lockLayer.setAlpha(0f);
+        } else {
+            lockLayer.setAlpha(1f);
+            showControls(!locked);
+        }
     }
 
     // أزرار الريموت في التلفزيون فقط
