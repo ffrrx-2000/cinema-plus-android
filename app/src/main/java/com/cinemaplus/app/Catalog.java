@@ -1,0 +1,117 @@
+package com.cinemaplus.app;
+
+import android.content.Context;
+
+import java.io.*;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.*;
+import java.util.regex.*;
+
+// يقرأ أفلام وأقسام الموقع لواجهة الهاتف
+final class Catalog {
+    static final String SITE = "https://ffrrx-2000.github.io/cinema-plas-bot/";
+    static final String KEY = "06f120992cfacd7c118f6e7086d23544";
+
+    static final class Item {
+        String id, title, poster, mux;
+        boolean series;
+    }
+
+    final List<Item> all = new ArrayList<>();
+    final Map<String, List<Item>> sections = new LinkedHashMap<>();
+
+    static String fetch(String address) throws IOException {
+        HttpURLConnection c = (HttpURLConnection) new URL(address).openConnection();
+        c.setConnectTimeout(10000);
+        c.setReadTimeout(15000);
+        try (InputStream in = c.getInputStream()) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buffer = new byte[8192];
+            int n;
+            while ((n = in.read(buffer)) != -1) out.write(buffer, 0, n);
+            return out.toString("UTF-8");
+        } finally {
+            c.disconnect();
+        }
+    }
+
+    static Catalog load() throws IOException {
+        Catalog catalog = new Catalog();
+        Map<String, Item> known = new HashMap<>();
+        catalog.read(fetch(SITE + "discover.html"), known, catalog.all);
+
+        String home = fetch(SITE + "index.html")
+                .replaceAll("(?s)<!--.*?-->|<script.*?</script>|<style.*?</style>", "");
+        for (String part : home.split("(?=<section class=\"must-watch|<div class=\"section[ \"])")) {
+            if (!part.startsWith("<section class=\"must-watch") && !part.startsWith("<div class=\"section")) continue;
+            Matcher h = Pattern.compile("(?s)<h[23][^>]*>(.*?)</h[23]>").matcher(part);
+            String heading = h.find() ? android.text.Html.fromHtml(
+                    h.group(1).replaceAll("<img[^>]*>", "")).toString().trim() : "";
+            if (heading.isEmpty()) heading = "مختارات";
+            List<Item> list = new ArrayList<>();
+            catalog.read(part, known, list);
+            if (list.isEmpty()) continue;
+            if (catalog.sections.containsKey(heading)) catalog.sections.get(heading).addAll(list);
+            else catalog.sections.put(heading, list);
+        }
+        if (catalog.all.isEmpty()) throw new IOException("empty");
+        return catalog;
+    }
+
+    private void read(String html, Map<String, Item> known, List<Item> into) {
+        Matcher link = Pattern.compile("(?s)<a\\s[^>]*?href=\"(?:movie\\.html\\?tmdb=(\\d+)&(?:amp;)?mux=([A-Za-z0-9_-]+)"
+                + "|series/(\\d+)\\.html)\"[^>]*>(.*?)</a>").matcher(html);
+        while (link.find()) {
+            boolean series = link.group(3) != null;
+            String id = series ? link.group(3) : link.group(1);
+            Item item = known.get(series + id);
+            if (item == null) {
+                Matcher image = Pattern.compile("<img[^>]*?\\s(?:data-)?src=\"\\s*(http[^\"]+)\"").matcher(link.group(4));
+                if (!image.find()) continue;
+                item = new Item();
+                item.id = id;
+                item.series = series;
+                item.mux = link.group(2);
+                item.poster = image.group(1);
+                String around = html.substring(Math.max(0, link.start() - 500),
+                        Math.min(html.length(), link.end() + 700));
+                Matcher name = Pattern.compile("(?:data-title=\"|card-details-title\">)([^<\"]+)")
+                        .matcher(around.substring(Math.min(500, link.start())));
+                item.title = name.find() ? android.text.Html.fromHtml(name.group(1)).toString() : "";
+                known.put(series + id, item);
+            }
+            if (!into.contains(item)) into.add(item);
+        }
+    }
+
+    // أحدث الإضافات: قسم الجديد في الموقع، وإلا أول القائمة
+    List<Item> newest() {
+        for (Map.Entry<String, List<Item>> entry : sections.entrySet()) {
+            if (entry.getKey().matches(".*(جديد|حديث|أحدث|احدث|مؤخر).*")) return entry.getValue();
+        }
+        return all;
+    }
+
+    // ترتيب أفلامك حسب رواجها هذا الأسبوع في TMDB
+    List<Item> top() {
+        List<Item> top = new ArrayList<>();
+        try {
+            for (int page = 1; page <= 5 && top.size() < 10; page++) {
+                org.json.JSONArray results = new org.json.JSONObject(fetch(
+                        "https://api.themoviedb.org/3/trending/all/week?api_key=" + KEY + "&page=" + page))
+                        .getJSONArray("results");
+                for (int i = 0; i < results.length() && top.size() < 10; i++) {
+                    org.json.JSONObject found = results.getJSONObject(i);
+                    boolean series = "tv".equals(found.optString("media_type"));
+                    for (Item item : all) {
+                        if (item.series == series && item.id.equals(found.optString("id"))
+                                && !top.contains(item)) top.add(item);
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return top;
+    }
+}
