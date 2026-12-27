@@ -64,37 +64,7 @@ public class AccountActivity extends Activity {
         show();
     }
 
-    private final android.os.Handler refresher =
-            new android.os.Handler(android.os.Looper.getMainLooper());
-    private final Runnable refresh = () -> {
-        if (isOffline()) {
-            show();
-        } else if (data != null && "downloads".equals(tab)
-                && FirebaseAuth.getInstance().getCurrentUser() != null) {
-            profile(FirebaseAuth.getInstance().getCurrentUser());
-        }
-    };
-
-    private boolean isOffline() {
-        return getIntent().getBooleanExtra("offline", false);
-    }
-
-    @Override
-    protected void onPause() {
-        super.onPause();
-        refresher.removeCallbacks(refresh);
-    }
-
     private void show() {
-        if (isOffline()) {
-            int y = scroll == null ? 0 : scroll.getScrollY();
-            shell();
-            page.removeAllViews();
-            page.addView(text("التنزيلات (بدون إنترنت)", 19, Color.WHITE), size(-1, -2, 0));
-            downloadsGrid();
-            scroll.post(() -> scroll.scrollTo(0, y));
-            return;
-        }
         FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
         if (user == null) {
             if (welcome == null) buildWelcome();
@@ -275,8 +245,7 @@ public class AccountActivity extends Activity {
         String[][] names = {
                 {"favorites", "المفضلة"},
                 {"watchLater", "لاحقاً"},
-                {"watchHistory", "متابعة المشاهدة"},
-                {"downloads", "التنزيلات"}
+                {"watchHistory", "متابعة المشاهدة"}
         };
         for (String[] entry : names) {
             boolean selected = tab.equals(entry[0]);
@@ -294,11 +263,6 @@ public class AccountActivity extends Activity {
     }
 
     private void grid() {
-        if ("downloads".equals(tab)) {
-            downloadsGrid();
-            return;
-        }
-
         List<Map.Entry<String, Object>> list = new ArrayList<>(items(tab).entrySet());
         Collections.sort(list, (a, b) -> Long.compare(time(b.getValue()), time(a.getValue())));
         if (list.isEmpty()) {
@@ -350,163 +314,6 @@ public class AccountActivity extends Activity {
             card.addView(name, size(-1, -2, 4));
             row.addView(card, new LinearLayout.LayoutParams(width, -2));
         }
-    }
-
-    // عرض التنزيلات من التخزين المحلي، دون الاعتماد على الإنترنت أو Firestore
-    private void downloadsGrid() {
-        JSONArray movies = OfflineDownloadStore.getMovies(this);
-        refresher.removeCallbacks(refresh);
-        // التحديث التلقائي فقط ما دام هناك تنزيل غير مكتمل
-        for (int i = 0; i < movies.length(); i++) {
-            JSONObject item = movies.optJSONObject(i);
-            if (item != null && !"completed".equals(item.optString("status"))) {
-                refresher.postDelayed(refresh, 1500);
-                break;
-            }
-        }
-
-        if (movies.length() == 0) {
-            page.addView(text("لا توجد أفلام تم تنزيلها", 15, Color.GRAY),
-                    size(-1, -2, 40));
-            return;
-        }
-
-        int width = (getResources().getDisplayMetrics().widthPixels - dp(40)) / 3;
-        LinearLayout row = null;
-        int column = 0;
-
-        for (int i = 0; i < movies.length(); i++) {
-            JSONObject movie = movies.optJSONObject(i);
-            if (movie == null) continue;
-
-            if (column % 3 == 0) {
-                row = new LinearLayout(this);
-                row.setGravity(Gravity.TOP);
-                page.addView(row, size(-1, -2, 8));
-            }
-
-            String id = movie.optString("id");
-            String title = movie.optString("title");
-            String poster = movie.optString("poster");
-            String status = movie.optString("status", "queued");
-            int percent = Math.max(0, Math.min(100, movie.optInt("percent", 0)));
-
-            LinearLayout card = new LinearLayout(this);
-            card.setOrientation(LinearLayout.VERTICAL);
-            card.setPadding(dp(3), 0, dp(3), dp(8));
-
-            ImageView image = new ImageView(this);
-            image.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            image.setBackground(round(DARK, 8));
-            image.setClipToOutline(true);
-
-            if (!poster.isEmpty()) {
-                PosterCache.load(this,
-                        poster.replace("/original/", "/w342/"), image);
-            }
-
-            card.addView(image, new LinearLayout.LayoutParams(
-                    -1, width * 3 / 2));
-
-            TextView name = text(title, 12, Color.WHITE);
-            name.setMaxLines(2);
-            name.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            card.addView(name, size(-1, -2, 5));
-
-            String stateText;
-            if ("completed".equals(status)) {
-                stateText = "مكتمل";
-            } else if ("downloading".equals(status)) {
-                stateText = "جارٍ التنزيل " + percent + "%";
-            } else if ("failed".equals(status)) {
-                stateText = "فشل التنزيل";
-            } else if ("removing".equals(status)) {
-                stateText = "جارٍ الحذف";
-            } else if ("stopped".equals(status)) {
-                stateText = "متوقف مؤقتاً " + percent + "%";
-            } else {
-                stateText = "بانتظار التنزيل";
-            }
-
-            TextView state = text(stateText, 10,
-                    "completed".equals(status) ? Color.rgb(70, 190, 100) : Color.LTGRAY);
-            int watched = getSharedPreferences("resume", MODE_PRIVATE)
-                    .getInt(movie.optString("url") + "#percent", 0);
-            if (watched > 0) {
-                ProgressBar seen = new ProgressBar(
-                        this, null, android.R.attr.progressBarStyleHorizontal);
-                seen.setProgressTintList(android.content.res.ColorStateList.valueOf(RED));
-                seen.setProgress(watched);
-                card.addView(seen, size(-1, dp(4), 2));
-            }
-            card.addView(state, size(-1, -2, 4));
-
-            if (!"completed".equals(status)) {
-                ProgressBar progress = new ProgressBar(
-                        this, null, android.R.attr.progressBarStyleHorizontal);
-                progress.setMax(100);
-                progress.setProgress(percent);
-                card.addView(progress, size(-1, dp(5), 5));
-            }
-
-            if (!"completed".equals(status) && !"removing".equals(status)) {
-                boolean paused = "stopped".equals(status);
-                boolean failed = "failed".equals(status);
-                TextView control = button(failed ? "إعادة المحاولة" : paused ? "استئناف" : "إيقاف مؤقت",
-                        DARK, v -> {
-                    if (failed) OfflineDownloadStore.retry(this, id);
-                    else OfflineDownloadStore.setPaused(this, id, !paused);
-                });
-                control.setTextSize(11);
-                card.addView(control, size(-1, dp(34), 6));
-            }
-
-            TextView delete = button("حذف", DARK, v -> {
-                new android.app.AlertDialog.Builder(this)
-                        .setMessage("هل تريد حذف هذا الفيلم من التنزيلات؟")
-                        .setNegativeButton("إلغاء", null)
-                        .setPositiveButton("حذف", (dialog, which) -> {
-                            OfflineDownloadStore.remove(this, id);
-                            refresher.postDelayed(refresh, 300);
-                        })
-                        .show();
-            });
-            delete.setTextSize(11);
-            card.addView(delete, size(-1, dp(34), 6));
-
-            // الضغط على الملصق أو الاسم يشغّل الفيلم المكتمل
-            String url = movie.optString("url");
-            View.OnClickListener open = v -> {
-                if (!"completed".equals(status)) {
-                    android.widget.Toast.makeText(this, "انتظر حتى يكتمل التنزيل",
-                            android.widget.Toast.LENGTH_SHORT).show();
-                    return;
-                }
-                startActivity(new android.content.Intent(this, PlayerActivity.class)
-                        .putExtra("url", url)
-                        .putExtra("title", title)
-                        .putExtra("poster", poster)
-                        .putExtra("series", movie.optString("series"))
-                        .putExtra("playlist", playlist(movies, movie.optString("series"))));
-            };
-            image.setOnClickListener(open);
-            name.setOnClickListener(open);
-
-            row.addView(card, new LinearLayout.LayoutParams(width, -2));
-            column++;
-        }
-    }
-
-    private static String playlist(JSONArray movies, String series) {
-        JSONArray list = new JSONArray();
-        for (int i = 0; !series.isEmpty() && i < movies.length(); i++) {
-            JSONObject movie = movies.optJSONObject(i);
-            if (movie != null && series.equals(movie.optString("series"))
-                    && "completed".equals(movie.optString("status"))) {
-                list.put(movie);
-            }
-        }
-        return list.toString();
     }
 
     private static long time(Object movie) {
@@ -577,29 +384,8 @@ public class AccountActivity extends Activity {
         root.addView(top);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
 
-        LinearLayout nav = new LinearLayout(this);
-        TextView home = text("الرئيسية", 13, Color.GRAY);
-        home.setOnClickListener(v -> go("index.html"));
-        TextView discover = text("اكتشف", 13, Color.GRAY);
-        discover.setOnClickListener(v -> go("discover.html"));
-        TextView mine = text("حسابي", 13, RED);
-        TextView[] items = {home, discover, mine};
-        int[] icons = {SettingsScreen.HOME, SettingsScreen.COMPASS, SettingsScreen.USER};
-        for (int i = 0; i < 3; i++) {
-            TextView item = items[i];
-            SettingsScreen.Icon icon = new SettingsScreen.Icon(icons[i], item == mine ? RED : Color.GRAY);
-            icon.setBounds(0, 0, dp(24), dp(24));
-            item.setCompoundDrawables(null, icon, null, null);
-            item.setPadding(0, dp(8), 0, 0);
-            nav.addView(item, new LinearLayout.LayoutParams(0, dp(60), 1));
-        }
-        root.addView(nav);
+        root.addView(Ui.nav(this, Ui.ACCOUNT, light()));
         setContentView(root);
-    }
-
-    private void go(String file) {
-        setResult(RESULT_OK, new Intent().putExtra("js", "location.href='" + file + "'"));
-        finish();
     }
 
     private void signIn() {
