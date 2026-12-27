@@ -34,7 +34,9 @@ import androidx.media3.common.MediaItem;
 import androidx.media3.common.Player;
 import androidx.media3.common.TrackSelectionOverride;
 import androidx.media3.common.Tracks;
+import androidx.media3.datasource.DataSource;
 import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import androidx.media3.ui.AspectRatioFrameLayout;
 import androidx.media3.ui.PlayerView;
 
@@ -158,7 +160,15 @@ public class PlayerActivity extends Activity {
 
         buildInterface();
 
-        player = new ExoPlayer.Builder(this).build();
+        DataSource.Factory dataSourceFactory =
+                OfflineDownloadService.getPlaybackDataSourceFactory(this);
+
+        player = new ExoPlayer.Builder(this)
+                .setMediaSourceFactory(
+                        new DefaultMediaSourceFactory(this)
+                                .setDataSourceFactory(dataSourceFactory)
+                )
+                .build();
         playerView.setPlayer(player);
         player.setMediaItem(MediaItem.fromUri(mediaUrl));
         resume(mediaUrl);
