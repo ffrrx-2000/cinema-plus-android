@@ -275,7 +275,7 @@ public class OfflineDownloadService extends DownloadService {
 
     private static PendingIntent openDownloads(Context context) {
         return PendingIntent.getActivity(context, 0,
-                new Intent(context, AccountActivity.class),
+                new Intent(context, DownloadsActivity.class),
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
