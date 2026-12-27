@@ -4,13 +4,18 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.net.Uri;
 
+import androidx.media3.common.MediaItem;
 import androidx.media3.common.MimeTypes;
+import androidx.media3.common.StreamKey;
+import androidx.media3.exoplayer.offline.DownloadCursor;
 import androidx.media3.exoplayer.offline.Download;
 import androidx.media3.exoplayer.offline.DownloadRequest;
 import androidx.media3.exoplayer.offline.DownloadService;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
+
+import java.util.List;
 
 public final class OfflineDownloadStore {
 
@@ -29,7 +34,8 @@ public final class OfflineDownloadStore {
             String id,
             String title,
             String poster,
-            String url
+            String url,
+            List<StreamKey> streamKeys
     ) throws Exception {
 
         if (id == null || id.trim().isEmpty()
@@ -53,6 +59,7 @@ public final class OfflineDownloadStore {
                 uri
         )
                 .setMimeType(mimeType)
+                .setStreamKeys(streamKeys)
                 .build();
 
         JSONObject movie = new JSONObject();
@@ -91,6 +98,30 @@ public final class OfflineDownloadStore {
                 request,
                 true
         );
+    }
+
+    // هل الفيلم موجود في التنزيلات (ولم يفشل)؟
+    public static boolean exists(Context context, String id) {
+        try {
+            Download download = OfflineDownloadService.getManager(context)
+                    .getDownloadIndex().getDownload(id);
+            return download != null && download.state != Download.STATE_FAILED;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    // للمشغل: يُرجع الفيلم المنزّل بنفس الدقة المختارة
+    public static MediaItem playbackItem(Context context, String url) {
+        try (DownloadCursor cursor = OfflineDownloadService.getManager(context)
+                .getDownloadIndex().getDownloads(Download.STATE_COMPLETED)) {
+            while (cursor.moveToNext()) {
+                DownloadRequest request = cursor.getDownload().request;
+                if (request.uri.toString().equals(url)) return request.toMediaItem();
+            }
+        } catch (Exception ignored) {
+        }
+        return MediaItem.fromUri(url);
     }
 
     public static JSONArray getMovies(Context context) {
