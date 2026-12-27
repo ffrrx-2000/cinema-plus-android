@@ -7,6 +7,7 @@ import android.net.Uri;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.MimeTypes;
 import androidx.media3.common.StreamKey;
+import androidx.media3.common.util.Util;
 import androidx.media3.exoplayer.offline.DownloadCursor;
 import androidx.media3.exoplayer.offline.Download;
 import androidx.media3.exoplayer.offline.DownloadRequest;
@@ -60,6 +61,7 @@ public final class OfflineDownloadStore {
         )
                 .setMimeType(mimeType)
                 .setStreamKeys(streamKeys)
+                .setData(Util.getUtf8Bytes(title == null ? "" : title))
                 .build();
 
         JSONObject movie = new JSONObject();
