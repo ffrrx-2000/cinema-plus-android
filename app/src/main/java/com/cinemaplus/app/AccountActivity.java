@@ -413,6 +413,23 @@ public class AccountActivity extends Activity {
             delete.setTextSize(11);
             card.addView(delete, size(-1, dp(34), 6));
 
+            // الضغط على الملصق أو الاسم يشغّل الفيلم المكتمل
+            String url = movie.optString("url");
+            View.OnClickListener open = v -> {
+                if (!"completed".equals(status)) {
+                    android.widget.Toast.makeText(this, "انتظر حتى يكتمل التنزيل",
+                            android.widget.Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                startActivity(new android.content.Intent(this, PlayerActivity.class)
+                        .putExtra("url", url)
+                        .putExtra("title", title)
+                        .putExtra("poster", poster)
+                        .putExtra("playlist", "[]"));
+            };
+            image.setOnClickListener(open);
+            name.setOnClickListener(open);
+
             row.addView(card, new LinearLayout.LayoutParams(width, -2));
             column++;
         }
