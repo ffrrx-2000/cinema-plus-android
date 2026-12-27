@@ -10,10 +10,11 @@ import androidx.annotation.Nullable;
 import androidx.media3.common.util.Util;
 import androidx.media3.datasource.DefaultHttpDataSource;
 import androidx.media3.datasource.DataSource;
-import androidx.media3.database.StandaloneDatabaseProvider;
 import androidx.media3.datasource.cache.Cache;
+import androidx.media3.datasource.cache.CacheDataSource;
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor;
 import androidx.media3.datasource.cache.SimpleCache;
+import androidx.media3.database.StandaloneDatabaseProvider;
 import androidx.media3.exoplayer.offline.Download;
 import androidx.media3.exoplayer.offline.DownloadManager;
 import androidx.media3.exoplayer.offline.DownloadNotificationHelper;
@@ -108,6 +109,28 @@ public class OfflineDownloadService extends DownloadService {
         }
 
         return downloadManager;
+    }
+
+    // إتاحة نفس ذاكرة التنزيلات للمشغل
+    public static synchronized Cache getDownloadCache(Context context) {
+        getManager(context);
+        return downloadCache;
+    }
+
+    // مصدر بيانات يقرأ من التنزيلات أولاً، ويستخدم الشبكة عند الحاجة
+    public static DataSource.Factory getPlaybackDataSourceFactory(Context context) {
+        Cache cache = getDownloadCache(context);
+
+        DataSource.Factory upstreamFactory =
+                new DefaultHttpDataSource.Factory()
+                        .setUserAgent(Util.getUserAgent(
+                                context.getApplicationContext(),
+                                "Cinema Plus"
+                        ));
+
+        return new CacheDataSource.Factory()
+                .setCache(cache)
+                .setUpstreamDataSourceFactory(upstreamFactory);
     }
 
     @Override
