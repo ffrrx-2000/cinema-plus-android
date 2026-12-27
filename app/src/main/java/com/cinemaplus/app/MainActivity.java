@@ -80,20 +80,11 @@ public class MainActivity extends Activity {
             loadFailed = false;
             retry.setVisibility(View.GONE);
             spinner.setVisibility(View.VISIBLE);
-            webView.loadUrl(LIVE_SITE);
+            webView.loadUrl(LIVE_SITE + getIntent().getStringExtra("web"));
             waitForContent();
         });
 
         root.addView(splash, new FrameLayout.LayoutParams(-1, -1));
-    }
-
-    private boolean offlineOpened;
-
-    private void openOffline() {
-        if (offlineOpened || OfflineDownloadStore.getMovies(this).length() == 0) return;
-        offlineOpened = true;
-        retry.setText("لا يوجد اتصال. اضغط للمحاولة مرة أخرى");
-        startActivity(new Intent(this, AccountActivity.class).putExtra("offline", true));
     }
 
     // تفحص كل ربع ثانية هل ظهرت بطاقات الأفلام
@@ -186,6 +177,13 @@ public class MainActivity extends Activity {
             return;
         }
 
+        String web = getIntent().getStringExtra("web");
+        if (web == null) {
+            startActivity(new Intent(this, PhoneHomeActivity.class));
+            finish();
+            return;
+        }
+
         getWindow().setStatusBarColor(Color.rgb(8, 10, 16));
         getWindow().setNavigationBarColor(Color.rgb(8, 10, 16));
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -209,6 +207,7 @@ public class MainActivity extends Activity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
+                if (!loadFailed) hideSplash();
                 if (url != null && url.startsWith(LIVE_SITE)) {
                     installNativePlayerHook(view);
                     // زر الحساب يفتح الصفحة الأصلية
@@ -222,7 +221,16 @@ public class MainActivity extends Activity {
                     loadFailed = true;
                     spinner.setVisibility(View.GONE);
                     retry.setVisibility(View.VISIBLE);
-                    openOffline();
+                }
+            }
+
+            // "الرئيسية" في الموقع تفتح الواجهة الأصلية
+            @Override
+            public void doUpdateVisitedHistory(WebView view, String url, boolean reload) {
+                super.doUpdateVisitedHistory(view, url, reload);
+                String page = url.split("[?#]")[0];
+                if (page.equals(LIVE_SITE) || page.equals(LIVE_SITE + "index.html")) {
+                    Ui.open(MainActivity.this, Ui.HOME);
                 }
             }
 
@@ -259,15 +267,8 @@ public class MainActivity extends Activity {
         root.addView(webView, new FrameLayout.LayoutParams(-1, -1));
         createSplash(root);
         setContentView(root);
-        webView.loadUrl(LIVE_SITE);
+        webView.loadUrl(LIVE_SITE + web);
         waitForContent();
-
-        NewMoviesJob.schedule(this);
-        if (android.os.Build.VERSION.SDK_INT >= 33
-                && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
-                != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 7);
-        }
     }
 
     private void installNativePlayerHook(WebView view) {
