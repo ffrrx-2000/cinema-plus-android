@@ -170,7 +170,7 @@ public class PlayerActivity extends Activity {
                 )
                 .build();
         playerView.setPlayer(player);
-        player.setMediaItem(MediaItem.fromUri(mediaUrl));
+        player.setMediaItem(OfflineDownloadStore.playbackItem(this, mediaUrl));
         resume(mediaUrl);
         player.prepare();
         player.play();
