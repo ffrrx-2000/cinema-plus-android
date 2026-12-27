@@ -1,4 +1,3 @@
-
 package com.cinemaplus.app;
 
 import android.content.Context;
@@ -114,7 +113,7 @@ public final class OfflineDownloadStore {
 
                 if (download != null) {
                     copy.put("status", status(download.state));
-                    copy.put("percent", download.percentDownloaded);
+                    copy.put("percent", download.getPercentDownloaded());
                 } else {
                     copy.put("status", "queued");
                     copy.put("percent", 0);
