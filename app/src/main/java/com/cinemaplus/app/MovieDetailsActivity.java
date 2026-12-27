@@ -219,6 +219,12 @@ public class MovieDetailsActivity extends Activity {
                 return;
             }
 
+            if (android.os.Build.VERSION.SDK_INT >= 33
+                    && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                    != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 7);
+            }
+
             QualityPicker.show(this, url, keys -> {
                 try {
                     OfflineDownloadStore.enqueue(this, id, title, poster, url, keys);
