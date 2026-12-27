@@ -157,6 +157,24 @@ public final class OfflineDownloadStore {
         return result;
     }
 
+    public static void setPaused(Context context, String id, boolean paused) {
+        DownloadService.sendSetStopReason(context.getApplicationContext(),
+                OfflineDownloadService.class, id,
+                paused ? 1 : Download.STOP_REASON_NONE, !paused);
+    }
+
+    public static void retry(Context context, String id) {
+        try {
+            Download download = OfflineDownloadService.getManager(context)
+                    .getDownloadIndex().getDownload(id);
+            if (download != null) {
+                DownloadService.sendAddDownload(context.getApplicationContext(),
+                        OfflineDownloadService.class, download.request, true);
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
     public static void remove(Context context, String id) {
         if (id == null || id.trim().isEmpty()) return;
 
