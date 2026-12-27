@@ -64,7 +64,37 @@ public class AccountActivity extends Activity {
         show();
     }
 
+    private final android.os.Handler refresher =
+            new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable refresh = () -> {
+        if (isOffline()) {
+            show();
+        } else if (data != null && "downloads".equals(tab)
+                && FirebaseAuth.getInstance().getCurrentUser() != null) {
+            profile(FirebaseAuth.getInstance().getCurrentUser());
+        }
+    };
+
+    private boolean isOffline() {
+        return getIntent().getBooleanExtra("offline", false);
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        refresher.removeCallbacks(refresh);
+    }
+
     private void show() {
+        if (isOffline()) {
+            int y = scroll == null ? 0 : scroll.getScrollY();
+            shell();
+            page.removeAllViews();
+            page.addView(text("التنزيلات (بدون إنترنت)", 19, Color.WHITE), size(-1, -2, 0));
+            downloadsGrid();
+            scroll.post(() -> scroll.scrollTo(0, y));
+            return;
+        }
         FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
         if (user == null) {
             if (welcome == null) buildWelcome();
@@ -79,6 +109,7 @@ public class AccountActivity extends Activity {
         importOld(doc);
         doc.get().addOnSuccessListener(saved -> {
             data = saved;
+            ProgressSync.pull(this, saved);
             profile(user);
         }).addOnFailureListener(e -> toast("تعذّر تحميل الملف الشخصي"));
     }
@@ -324,6 +355,15 @@ public class AccountActivity extends Activity {
     // عرض التنزيلات من التخزين المحلي، دون الاعتماد على الإنترنت أو Firestore
     private void downloadsGrid() {
         JSONArray movies = OfflineDownloadStore.getMovies(this);
+        refresher.removeCallbacks(refresh);
+        // التحديث التلقائي فقط ما دام هناك تنزيل غير مكتمل
+        for (int i = 0; i < movies.length(); i++) {
+            JSONObject item = movies.optJSONObject(i);
+            if (item != null && !"completed".equals(item.optString("status"))) {
+                refresher.postDelayed(refresh, 1500);
+                break;
+            }
+        }
 
         if (movies.length() == 0) {
             page.addView(text("لا توجد أفلام تم تنزيلها", 15, Color.GRAY),
@@ -383,13 +423,22 @@ public class AccountActivity extends Activity {
             } else if ("removing".equals(status)) {
                 stateText = "جارٍ الحذف";
             } else if ("stopped".equals(status)) {
-                stateText = "متوقف";
+                stateText = "متوقف مؤقتاً " + percent + "%";
             } else {
                 stateText = "بانتظار التنزيل";
             }
 
             TextView state = text(stateText, 10,
                     "completed".equals(status) ? Color.rgb(70, 190, 100) : Color.LTGRAY);
+            int watched = getSharedPreferences("resume", MODE_PRIVATE)
+                    .getInt(movie.optString("url") + "#percent", 0);
+            if (watched > 0) {
+                ProgressBar seen = new ProgressBar(
+                        this, null, android.R.attr.progressBarStyleHorizontal);
+                seen.setProgressTintList(android.content.res.ColorStateList.valueOf(RED));
+                seen.setProgress(watched);
+                card.addView(seen, size(-1, dp(4), 2));
+            }
             card.addView(state, size(-1, -2, 4));
 
             if (!"completed".equals(status)) {
@@ -400,13 +449,25 @@ public class AccountActivity extends Activity {
                 card.addView(progress, size(-1, dp(5), 5));
             }
 
+            if (!"completed".equals(status) && !"removing".equals(status)) {
+                boolean paused = "stopped".equals(status);
+                boolean failed = "failed".equals(status);
+                TextView control = button(failed ? "إعادة المحاولة" : paused ? "استئناف" : "إيقاف مؤقت",
+                        DARK, v -> {
+                    if (failed) OfflineDownloadStore.retry(this, id);
+                    else OfflineDownloadStore.setPaused(this, id, !paused);
+                });
+                control.setTextSize(11);
+                card.addView(control, size(-1, dp(34), 6));
+            }
+
             TextView delete = button("حذف", DARK, v -> {
                 new android.app.AlertDialog.Builder(this)
                         .setMessage("هل تريد حذف هذا الفيلم من التنزيلات؟")
                         .setNegativeButton("إلغاء", null)
                         .setPositiveButton("حذف", (dialog, which) -> {
                             OfflineDownloadStore.remove(this, id);
-                            profile(FirebaseAuth.getInstance().getCurrentUser());
+                            refresher.postDelayed(refresh, 300);
                         })
                         .show();
             });
