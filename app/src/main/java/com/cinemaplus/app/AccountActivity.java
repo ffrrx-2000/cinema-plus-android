@@ -486,7 +486,8 @@ public class AccountActivity extends Activity {
                         .putExtra("url", url)
                         .putExtra("title", title)
                         .putExtra("poster", poster)
-                        .putExtra("playlist", "[]"));
+                        .putExtra("series", movie.optString("series"))
+                        .putExtra("playlist", playlist(movies, movie.optString("series"))));
             };
             image.setOnClickListener(open);
             name.setOnClickListener(open);
@@ -494,6 +495,18 @@ public class AccountActivity extends Activity {
             row.addView(card, new LinearLayout.LayoutParams(width, -2));
             column++;
         }
+    }
+
+    private static String playlist(JSONArray movies, String series) {
+        JSONArray list = new JSONArray();
+        for (int i = 0; !series.isEmpty() && i < movies.length(); i++) {
+            JSONObject movie = movies.optJSONObject(i);
+            if (movie != null && series.equals(movie.optString("series"))
+                    && "completed".equals(movie.optString("status"))) {
+                list.put(movie);
+            }
+        }
+        return list.toString();
     }
 
     private static long time(Object movie) {
