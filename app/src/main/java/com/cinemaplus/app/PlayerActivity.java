@@ -188,13 +188,137 @@ public class PlayerActivity extends Activity {
 
             @Override
             public void onPlaybackStateChanged(int state) {
-                if (state == Player.STATE_ENDED) showControls(true);
+                if (state == Player.STATE_ENDED) {
+                    if (nextEpisode() != null) playNext();
+                    else showControls(true);
+                }
             }
         });
 
         handler.post(progressRunnable);
+        buildExtras();
+        handler.post(watcher);
+        caster = new CastHelper(this, new CastHelper.Source() {
+            @Override public String url() {
+                return player.getCurrentMediaItem().localConfiguration.uri.toString();
+            }
+            @Override public String title() { return currentTitle; }
+            @Override public long position() { return player.getCurrentPosition(); }
+            @Override public void onCasting() { player.pause(); }
+        });
         showControls(true);
         root.postDelayed(() -> root.animate().alpha(1f).setDuration(220).start(), 30);
+    }
+
+    private int shownSeason = 1;
+    private long lastTap;
+    private boolean dragging, canGesture;
+    private int startVolume;
+    private float startBrightness;
+    private TextView hintView, skipButton, nextButton;
+    private CastHelper caster;
+
+    private final Runnable clearHint = () -> hintView.setVisibility(View.GONE);
+
+    private void hint(String value) {
+        hintView.setText(value);
+        hintView.setVisibility(View.VISIBLE);
+        handler.removeCallbacks(clearHint);
+        handler.postDelayed(clearHint, 800);
+    }
+
+    private TextView pill(int gravity) {
+        TextView view = text("", 14, Color.WHITE, true);
+        view.setPadding(dp(18), dp(10), dp(18), dp(10));
+        view.setBackground(round(0xDD151923, dp(22)));
+        view.setVisibility(View.GONE);
+        FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(-2, -2, gravity);
+        p.setMargins(dp(24), dp(70), dp(24), dp(130));
+        root.addView(view, p);
+        return view;
+    }
+
+    private void buildExtras() {
+        hintView = pill(Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        skipButton = pill(Gravity.BOTTOM | Gravity.RIGHT);
+        skipButton.setText("تخطي المقدمة");
+        skipButton.setOnClickListener(v -> seek(85000));
+        nextButton = pill(Gravity.BOTTOM | Gravity.LEFT);
+        nextButton.setText("الحلقة التالية");
+        nextButton.setOnClickListener(v -> playNext());
+    }
+
+    private final Runnable watcher = new Runnable() {
+        @Override
+        public void run() {
+            if (player == null) return;
+            long position = player.getCurrentPosition();
+            long duration = player.getDuration();
+            boolean free = !locked && !isInPip();
+            boolean series = episodes.length() > 0;
+            skipButton.setVisibility(free && series && position > 5000 && position < 120000
+                    ? View.VISIBLE : View.GONE);
+            nextButton.setVisibility(free && nextEpisode() != null && duration > 0
+                    && duration - position < 40000 ? View.VISIBLE : View.GONE);
+            handler.postDelayed(this, 500);
+        }
+    };
+
+    private boolean isInPip() {
+        return android.os.Build.VERSION.SDK_INT >= 24 && isInPictureInPictureMode();
+    }
+
+    private JSONObject nextEpisode() {
+        if (player == null || player.getCurrentMediaItem() == null
+                || player.getCurrentMediaItem().localConfiguration == null) return null;
+        String url = player.getCurrentMediaItem().localConfiguration.uri.toString();
+        boolean found = false;
+        for (List<JSONObject> season : seasonMap.values()) {
+            for (JSONObject item : season) {
+                if (found && item.optBoolean("available", true)
+                        && item.optString("url").startsWith("http")) return item;
+                if (url.equals(item.optString("url"))) found = true;
+            }
+        }
+        return null;
+    }
+
+    private void playNext() {
+        JSONObject next = nextEpisode();
+        if (next != null) playEpisode(next.optString("url"), next.optString("title"));
+    }
+
+    private void playEpisode(String url, String title) {
+        savePosition();
+        currentTitle = title;
+        titleView.setText(title);
+        player.setMediaItem(OfflineDownloadStore.playbackItem(this, url));
+        resume(url);
+        syncResume(url);
+        player.prepare();
+        player.play();
+        if (caster.connected()) caster.load();
+    }
+
+    private String seriesName() {
+        String name = getIntent().getStringExtra("series");
+        return name == null || name.trim().isEmpty() ? "مسلسل" : name.trim();
+    }
+
+    private void showSpeed() {
+        float[] speeds = {0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f};
+        String[] names = {"0.5x", "0.75x", "عادي", "1.25x", "1.5x", "2x"};
+        int selected = 2;
+        for (int i = 0; i < speeds.length; i++) {
+            if (player.getPlaybackParameters().speed == speeds[i]) selected = i;
+        }
+        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                .setTitle("سرعة التشغيل")
+                .setSingleChoiceItems(names, selected, (dialog, i) -> {
+                    player.setPlaybackSpeed(speeds[i]);
+                    dialog.dismiss();
+                })
+                .show();
     }
 
     private void groupEpisodes() {
@@ -373,6 +497,19 @@ public class PlayerActivity extends Activity {
         addAction(actions, fullscreen);
 
         bottomPanel.addView(actions);
+
+        LinearLayout more = new LinearLayout(this);
+        more.setGravity(Gravity.CENTER);
+        more.setPadding(0, dp(6), 0, 0);
+        LinearLayout speed = bottomButton(I_SETTINGS, "السرعة");
+        speed.setOnClickListener(v -> showSpeed());
+        addAction(more, speed);
+        if (!MainActivity.isTv(this)) {
+            LinearLayout tv = bottomButton(I_FULLSCREEN, "بث للتلفزيون");
+            tv.setOnClickListener(v -> caster.showDialog());
+            addAction(more, tv);
+        }
+        bottomPanel.addView(more);
         root.addView(bottomPanel, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
 
         buildEpisodeSheet();
@@ -414,6 +551,14 @@ public class PlayerActivity extends Activity {
         close.setGravity(Gravity.CENTER);
         close.setPadding(dp(12), 0, dp(12), 0);
         close.setOnClickListener(v -> closeEpisodeSheet());
+        TextView all = text("⬇ تنزيل الموسم", 12, Color.WHITE, true);
+        all.setPadding(dp(12), 0, dp(12), 0);
+        all.setFocusable(true);
+        all.setOnClickListener(v -> {
+            List<JSONObject> list = seasonMap.get(shownSeason);
+            if (list != null) SeriesDownload.start(this, seriesName(), list);
+        });
+        header.addView(all, new LinearLayout.LayoutParams(-2, dp(34)));
         header.addView(close, new LinearLayout.LayoutParams(-2, dp(34)));
 
         content.addView(header);
@@ -441,7 +586,7 @@ public class PlayerActivity extends Activity {
         episodeSheet.addView(content, new FrameLayout.LayoutParams(-1, -1));
 
         FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
-                -1, dp(250), Gravity.BOTTOM);
+                -1, dp(280), Gravity.BOTTOM);
         params.setMargins(dp(8), 0, dp(8), dp(8));
         root.addView(episodeSheet, params);
     }
@@ -502,6 +647,7 @@ public class PlayerActivity extends Activity {
 
     private void showSeason(int season) {
         episodeCards.removeAllViews();
+        shownSeason = season;
 
         List<JSONObject> list = seasonMap.get(season);
         if (list == null) return;
@@ -535,16 +681,17 @@ public class PlayerActivity extends Activity {
 
             boolean available = item.optBoolean("available", !url.isEmpty() && !url.equals("#"));
             if (available && !url.isEmpty()) {
+                TextView save = text("⬇ تنزيل", 11, Color.WHITE, true);
+                save.setGravity(Gravity.CENTER);
+                save.setBackground(round(0xFF252B38, dp(10)));
+                save.setFocusable(true);
+                save.setOnClickListener(v -> SeriesDownload.start(this, seriesName(),
+                        java.util.Collections.singletonList(item)));
+                card.addView(save, new LinearLayout.LayoutParams(dp(164), dp(28)));
+
                 card.setOnClickListener(v -> {
                     closeEpisodeSheet();
-                    currentTitle = title;
-                    titleView.setText(title);
-                    savePosition();
-                    player.setMediaItem(MediaItem.fromUri(url));
-                    resume(url);
-                    syncResume(url);
-                    player.prepare();
-                    player.play();
+                    playEpisode(url, title);
                     showControls(true);
                 });
             } else {
@@ -816,6 +963,8 @@ public class PlayerActivity extends Activity {
         return isInside(topBar, x, y)
                 || isInside(centerControls, x, y)
                 || isInside(bottomPanel, x, y)
+                || isInside(skipButton, x, y)
+                || isInside(nextButton, x, y)
                 || isInside(lockIndicator, x, y);
     }
 
@@ -836,6 +985,47 @@ public class PlayerActivity extends Activity {
             if (outsideSheetGesture) return true;
         }
 
+        if (action == MotionEvent.ACTION_DOWN) {
+            dragging = false;
+            canGesture = !locked && player != null && !outsideSheetGesture
+                    && episodeSheet.getVisibility() != View.VISIBLE
+                    && !isInsideControls(event.getX(), event.getY())
+                    // أطراف الشاشة محجوزة لإيماءات النظام
+                    && event.getY() > dp(40) && event.getY() < root.getHeight() - dp(40);
+            startVolume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC);
+            float current = getWindow().getAttributes().screenBrightness;
+            startBrightness = current < 0 ? 0.5f : current;
+        }
+
+        if (action == MotionEvent.ACTION_MOVE && canGesture) {
+            float up = touchDownY - event.getY();
+            if (!dragging && Math.abs(up) > dp(24)
+                    && Math.abs(up) > 2 * Math.abs(event.getX() - touchDownX)) {
+                dragging = true;
+            }
+            if (dragging) {
+                float change = up / root.getHeight();
+                if (touchDownX > root.getWidth() / 2f) {
+                    int max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+                    int value = Math.max(0, Math.min(max, Math.round(startVolume + change * max * 1.4f)));
+                    audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, value, 0);
+                    hint("الصوت " + (value * 100 / max) + "%");
+                } else {
+                    float value = Math.max(0.01f, Math.min(1f, startBrightness + change * 1.4f));
+                    WindowManager.LayoutParams params = getWindow().getAttributes();
+                    params.screenBrightness = value;
+                    getWindow().setAttributes(params);
+                    hint("الإضاءة " + Math.round(value * 100) + "%");
+                }
+                return true;
+            }
+        }
+
+        if (action == MotionEvent.ACTION_UP && dragging) {
+            dragging = false;
+            return true;
+        }
+
         if (action == MotionEvent.ACTION_UP) {
             float dx = Math.abs(event.getX() - touchDownX);
             float dy = Math.abs(event.getY() - touchDownY);
@@ -851,7 +1041,16 @@ public class PlayerActivity extends Activity {
             if (tap && !locked
                     && episodeSheet.getVisibility() != View.VISIBLE
                     && !isInsideControls(event.getX(), event.getY())) {
+                long now = System.currentTimeMillis();
+                boolean twice = now - lastTap < 300;
+                lastTap = twice ? 0 : now;
                 showControls(topBar.getVisibility() != View.VISIBLE);
+                // نقرتان: اليمين يقدّم واليسار يرجّع
+                if (twice && player != null) {
+                    boolean forward = event.getX() > root.getWidth() / 2f;
+                    seek(forward ? 10000 : -10000);
+                    hint(forward ? "+10 ثوانٍ" : "-10 ثوانٍ");
+                }
                 return true;
             }
         }
@@ -1044,6 +1243,7 @@ public class PlayerActivity extends Activity {
     @Override
     protected void onDestroy() {
         handler.removeCallbacksAndMessages(null);
+        if (caster != null) caster.release();
         if (playerView != null) playerView.setPlayer(null);
         if (player != null) {
             player.release();
