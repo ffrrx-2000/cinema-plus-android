@@ -1,3 +1,4 @@
+
 package com.cinemaplus.app;
 
 import android.app.Activity;
@@ -201,7 +202,33 @@ public class MovieDetailsActivity extends Activity {
         watch.setBackground(round(RED, 30));
         watch.setOnClickListener(v -> play());
         actions.addView(watch, new LinearLayout.LayoutParams(dp(140), dp(52)));
-        actions.addView(action(new Icon(Icon.DOWNLOAD), "تحميل", v -> toast("ستتوفر هذه الميزة قريباً")), weight());
+
+        // زر التحميل: التعديل الوحيد في صفحة الفيلم
+        actions.addView(action(new Icon(Icon.DOWNLOAD), "تحميل", v -> {
+            if (mux == null || mux.trim().isEmpty()) {
+                toast("الفيلم غير متوفر للتنزيل");
+                return;
+            }
+
+            String url = mux.startsWith("http") ? mux
+                    : "https://stream.mux.com/" +
+                    (mux.contains(".m3u8") ? mux : mux + ".m3u8");
+
+            try {
+                OfflineDownloadStore.enqueue(
+                        this,
+                        id,
+                        title,
+                        poster,
+                        url
+                );
+
+                toast("تمت إضافة الفيلم إلى قائمة التنزيل");
+            } catch (Exception e) {
+                toast("تعذّر بدء التنزيل");
+            }
+        }), weight());
+
         actions.addView(action(new Icon(Icon.YOUTUBE), "إعلان", v -> {
             if (videos.length() > 0) youtube(videos.optJSONObject(0).optString("key"));
             else toast("لا يوجد إعلان");
