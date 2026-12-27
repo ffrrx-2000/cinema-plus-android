@@ -39,7 +39,7 @@ public class OfflineDownloadService extends DownloadService {
         super(
                 NOTIFICATION_ID,
                 DEFAULT_FOREGROUND_NOTIFICATION_UPDATE_INTERVAL,
-                null,
+                CHANNEL_ID,
                 0,
                 0
         );
