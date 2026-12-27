@@ -12,8 +12,6 @@ import androidx.media3.exoplayer.offline.DownloadService;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.io.IOException;
-
 public final class OfflineDownloadStore {
 
     private static final String PREFS = "cinema_offline_downloads";
@@ -103,26 +101,24 @@ public final class OfflineDownloadStore {
             JSONObject movie = saved.optJSONObject(i);
             if (movie == null) continue;
 
-            JSONObject copy = new JSONObject(movie.toString());
-
             try {
                 Download download = OfflineDownloadService
                         .getManager(context)
                         .getDownloadIndex()
-                        .getDownload(copy.optString("id"));
+                        .getDownload(movie.optString("id"));
 
                 if (download != null) {
-                    copy.put("status", status(download.state));
-                    copy.put("percent", download.getPercentDownloaded());
+                    movie.put("status", status(download.state));
+                    movie.put("percent", download.getPercentDownloaded());
                 } else {
-                    copy.put("status", "queued");
-                    copy.put("percent", 0);
+                    movie.put("status", "queued");
+                    movie.put("percent", 0);
                 }
             } catch (Exception ignored) {
                 // نحتفظ ببيانات الفيلم حتى عند تعذر قراءة حالة التنزيل.
             }
 
-            result.put(copy);
+            result.put(movie);
         }
 
         return result;
