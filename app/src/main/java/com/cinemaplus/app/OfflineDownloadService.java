@@ -113,6 +113,11 @@ public class OfflineDownloadService extends DownloadService {
             // حفظ سبب فشل التنزيل الحقيقي حتى نعرضه في صفحة التنزيلات.
             downloadManager.addListener(new DownloadManager.Listener() {
                 @Override
+                public void onDownloadRemoved(DownloadManager manager, Download download) {
+                    cancelNotice(appContext, download);
+                }
+
+                @Override
                 public void onDownloadChanged(
                         DownloadManager manager,
                         Download download,
@@ -121,8 +126,11 @@ public class OfflineDownloadService extends DownloadService {
                     if (download == null) return;
 
                     if (download.state == Download.STATE_COMPLETED
-                            || download.state == Download.STATE_FAILED) {
+                            || download.state == Download.STATE_FAILED
+                            || download.state == Download.STATE_STOPPED) {
                         notifyFinished(appContext, download);
+                    } else {
+                        cancelNotice(appContext, download);
                     }
 
                     SharedPreferences errors = appContext.getSharedPreferences(
@@ -245,6 +253,12 @@ public class OfflineDownloadService extends DownloadService {
             builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
         }
 
+        if (current != null) {
+            builder.addAction(action(this, "إيقاف مؤقت", current,
+                    buildSetStopReasonIntent(this, OfflineDownloadService.class,
+                            current.request.id, 1, true)));
+        }
+
         return builder.build();
     }
 
@@ -265,19 +279,47 @@ public class OfflineDownloadService extends DownloadService {
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
-    // إشعار يبقى بعد انتهاء التنزيل
+    private static void cancelNotice(Context context, Download download) {
+        NotificationManager manager = (NotificationManager)
+                context.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (manager != null) manager.cancel(download.request.id.hashCode());
+    }
+
+    private static Notification.Action action(Context context, String label,
+                                              Download download, Intent intent) {
+        int code = download.request.id.hashCode();
+        int flags = PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT;
+        PendingIntent pending = Build.VERSION.SDK_INT >= 26
+                ? PendingIntent.getForegroundService(context, code, intent, flags)
+                : PendingIntent.getService(context, code, intent, flags);
+        return new Notification.Action.Builder(null, label, pending).build();
+    }
+
+    // إشعار الاكتمال أو الفشل أو الإيقاف المؤقت
     private static void notifyFinished(Context context, Download download) {
         NotificationManager manager = (NotificationManager)
                 context.getSystemService(Context.NOTIFICATION_SERVICE);
         if (manager == null) return;
-        boolean ok = download.state == Download.STATE_COMPLETED;
-        manager.notify(download.request.id.hashCode(), builder(context)
-                .setSmallIcon(ok ? android.R.drawable.stat_sys_download_done
+        boolean done = download.state == Download.STATE_COMPLETED;
+        boolean paused = download.state == Download.STATE_STOPPED;
+        Notification.Builder builder = builder(context)
+                .setSmallIcon(done ? android.R.drawable.stat_sys_download_done
+                        : paused ? android.R.drawable.ic_media_pause
                         : android.R.drawable.stat_notify_error)
                 .setContentTitle(movieName(download))
-                .setContentText(ok ? "اكتمل التنزيل" : "فشل التنزيل")
+                .setContentText(done ? "اكتمل التنزيل" : paused ? "متوقف مؤقتاً" : "فشل التنزيل")
                 .setContentIntent(openDownloads(context))
-                .setAutoCancel(true)
-                .build());
+                .setOnlyAlertOnce(true)
+                .setAutoCancel(!paused);
+        if (paused) {
+            builder.addAction(action(context, "استئناف", download,
+                    buildSetStopReasonIntent(context, OfflineDownloadService.class,
+                            download.request.id, Download.STOP_REASON_NONE, true)));
+        } else if (!done) {
+            builder.addAction(action(context, "إعادة المحاولة", download,
+                    buildAddDownloadIntent(context, OfflineDownloadService.class,
+                            download.request, true)));
+        }
+        manager.notify(download.request.id.hashCode(), builder.build());
     }
 }
