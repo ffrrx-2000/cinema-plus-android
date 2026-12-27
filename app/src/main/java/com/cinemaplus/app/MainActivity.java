@@ -87,6 +87,15 @@ public class MainActivity extends Activity {
         root.addView(splash, new FrameLayout.LayoutParams(-1, -1));
     }
 
+    private boolean offlineOpened;
+
+    private void openOffline() {
+        if (offlineOpened || OfflineDownloadStore.getMovies(this).length() == 0) return;
+        offlineOpened = true;
+        retry.setText("لا يوجد اتصال. اضغط للمحاولة مرة أخرى");
+        startActivity(new Intent(this, AccountActivity.class).putExtra("offline", true));
+    }
+
     // تفحص كل ربع ثانية هل ظهرت بطاقات الأفلام
     private void waitForContent() {
         handler.removeCallbacksAndMessages(null);
@@ -212,6 +221,7 @@ public class MainActivity extends Activity {
                     loadFailed = true;
                     spinner.setVisibility(View.GONE);
                     retry.setVisibility(View.VISIBLE);
+                    openOffline();
                 }
             }
 
@@ -250,6 +260,13 @@ public class MainActivity extends Activity {
         setContentView(root);
         webView.loadUrl(LIVE_SITE);
         waitForContent();
+
+        NewMoviesJob.schedule(this);
+        if (android.os.Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 7);
+        }
     }
 
     private void installNativePlayerHook(WebView view) {
