@@ -43,6 +43,57 @@ final class QualityPicker {
 
     private QualityPicker() {}
 
+    static int lastHeight;
+
+    private static HlsPlaylist fetch(String url) throws IOException {
+        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        c.setConnectTimeout(10000);
+        c.setReadTimeout(15000);
+        try (InputStream in = c.getInputStream()) {
+            return new HlsPlaylistParser().parse(Uri.parse(c.getURL().toString()), in);
+        } finally {
+            c.disconnect();
+        }
+    }
+
+    // أقرب دقة لا تتجاوز المطلوبة، وإلا فالأقل
+    static List<StreamKey> resolve(String url, int wanted) throws IOException {
+        if (!url.toLowerCase().contains(".m3u8")) return Collections.emptyList();
+        HlsPlaylist result = fetch(url);
+        if (!(result instanceof HlsMultivariantPlaylist)) return Collections.emptyList();
+        HlsMultivariantPlaylist playlist = (HlsMultivariantPlaylist) result;
+        int limit = wanted <= 0 ? Integer.MAX_VALUE : wanted;
+        int best = -1, bestHeight = 0;
+        boolean bestFits = false;
+        for (int i = 0; i < playlist.variants.size(); i++) {
+            int raw = playlist.variants.get(i).format.height;
+            if (raw <= 0) continue;
+            String name = qualityName(raw);
+            int height = Integer.parseInt(name.substring(0, name.length() - 1));
+            boolean fits = height <= limit;
+            if (best < 0 || (fits && (!bestFits || height > bestHeight))
+                    || (!fits && !bestFits && height < bestHeight)) {
+                best = i;
+                bestHeight = height;
+                bestFits = fits;
+            }
+        }
+        return best < 0 ? Collections.emptyList() : keysFor(playlist, best);
+    }
+
+    private static List<StreamKey> keysFor(HlsMultivariantPlaylist playlist, int index) {
+        List<StreamKey> keys = new ArrayList<>();
+        keys.add(new StreamKey(HlsMultivariantPlaylist.GROUP_INDEX_VARIANT, index));
+        // نُبقي كل مسارات الصوت والترجمة
+        for (int i = 0; i < playlist.audios.size(); i++) {
+            keys.add(new StreamKey(HlsMultivariantPlaylist.GROUP_INDEX_AUDIO, i));
+        }
+        for (int i = 0; i < playlist.subtitles.size(); i++) {
+            keys.add(new StreamKey(HlsMultivariantPlaylist.GROUP_INDEX_SUBTITLE, i));
+        }
+        return keys;
+    }
+
     static String qualityName(int height) {
         if (height <= 360) return "360p";
         if (height <= 480) return "480p";
@@ -129,15 +180,7 @@ final class QualityPicker {
         new Thread(() -> {
             HlsPlaylist playlist = null;
             try {
-                HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
-                c.setConnectTimeout(10000);
-                c.setReadTimeout(15000);
-                try (InputStream in = c.getInputStream()) {
-                    playlist = new HlsPlaylistParser()
-                            .parse(Uri.parse(c.getURL().toString()), in);
-                } finally {
-                    c.disconnect();
-                }
+                playlist = fetch(url);
             } catch (IOException ignored) {
             }
 
@@ -205,15 +248,8 @@ final class QualityPicker {
 
             row.setOnClickListener(v -> {
                 dialog.dismiss();
-                List<StreamKey> keys = new ArrayList<>();
-                keys.add(new StreamKey(HlsMultivariantPlaylist.GROUP_INDEX_VARIANT, index));
-                // نُبقي كل مسارات الصوت والترجمة
-                for (int i = 0; i < playlist.audios.size(); i++) {
-                    keys.add(new StreamKey(HlsMultivariantPlaylist.GROUP_INDEX_AUDIO, i));
-                }
-                for (int i = 0; i < playlist.subtitles.size(); i++) {
-                    keys.add(new StreamKey(HlsMultivariantPlaylist.GROUP_INDEX_SUBTITLE, i));
-                }
+                lastHeight = height;
+                List<StreamKey> keys = keysFor(playlist, index);
                 listener.onPicked(keys);
             });
 
