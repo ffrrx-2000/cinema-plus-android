@@ -1,9 +1,12 @@
 
 package com.cinemaplus.app;
 
+import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Build;
 
@@ -18,7 +21,6 @@ import androidx.media3.datasource.cache.SimpleCache;
 import androidx.media3.database.StandaloneDatabaseProvider;
 import androidx.media3.exoplayer.offline.Download;
 import androidx.media3.exoplayer.offline.DownloadManager;
-import androidx.media3.exoplayer.offline.DownloadNotificationHelper;
 import androidx.media3.exoplayer.offline.DownloadService;
 
 import java.io.File;
@@ -33,7 +35,6 @@ public class OfflineDownloadService extends DownloadService {
 
     private static DownloadManager downloadManager;
     private static Cache downloadCache;
-    private static DownloadNotificationHelper notificationHelper;
 
     public OfflineDownloadService() {
         super(
@@ -119,6 +120,11 @@ public class OfflineDownloadService extends DownloadService {
                 ) {
                     if (download == null) return;
 
+                    if (download.state == Download.STATE_COMPLETED
+                            || download.state == Download.STATE_FAILED) {
+                        notifyFinished(appContext, download);
+                    }
+
                     SharedPreferences errors = appContext.getSharedPreferences(
                             "cinema_offline_download_errors",
                             Context.MODE_PRIVATE
@@ -196,20 +202,82 @@ public class OfflineDownloadService extends DownloadService {
             List<Download> downloads,
             int notMetRequirements
     ) {
-        if (notificationHelper == null) {
-            notificationHelper = new DownloadNotificationHelper(
-                    this,
-                    CHANNEL_ID
-            );
+        Download current = null;
+        int active = 0;
+        for (Download download : downloads) {
+            if (download.state == Download.STATE_DOWNLOADING) {
+                if (current == null) current = download;
+                active++;
+            }
         }
 
-        return notificationHelper.buildProgressNotification(
-                this,
-                R.drawable.ic_launcher,
-                null,
-                "تنزيل الأفلام",
-                downloads,
-                notMetRequirements
-        );
+        String title = "تنزيل الأفلام";
+        String text = notMetRequirements != 0 ? "بانتظار الاتصال بالإنترنت" : "جارٍ التحضير...";
+        int percent = 0;
+        boolean unknown = true;
+
+        if (current != null) {
+            title = movieName(current);
+            float done = current.getPercentDownloaded();
+            if (done >= 0) {
+                unknown = false;
+                percent = Math.min(100, (int) done);
+                text = percent + "% • متبقي " + (100 - percent) + "%";
+                if (done > 1) {
+                    // تقدير الحجم المتبقي من الحجم المنزّل
+                    long left = (long) (current.getBytesDownloaded() * (100 - done) / done);
+                    text += " (نحو " + (left / (1024 * 1024)) + " م.ب)";
+                }
+            }
+            if (active > 1) title += " (+" + (active - 1) + ")";
+        }
+
+        Notification.Builder builder = builder(this)
+                .setSmallIcon(android.R.drawable.stat_sys_download)
+                .setContentTitle(title)
+                .setContentText(text)
+                .setProgress(100, percent, unknown)
+                .setContentIntent(openDownloads(this))
+                .setOnlyAlertOnce(true)
+                .setOngoing(true);
+
+        if (Build.VERSION.SDK_INT >= 31) {
+            builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
+        }
+
+        return builder.build();
+    }
+
+    private static String movieName(Download download) {
+        String name = Util.fromUtf8Bytes(download.request.data);
+        return name.isEmpty() ? "فيلم" : name;
+    }
+
+    private static Notification.Builder builder(Context context) {
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                ? new Notification.Builder(context, CHANNEL_ID)
+                : new Notification.Builder(context);
+    }
+
+    private static PendingIntent openDownloads(Context context) {
+        return PendingIntent.getActivity(context, 0,
+                new Intent(context, AccountActivity.class),
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+    }
+
+    // إشعار يبقى بعد انتهاء التنزيل
+    private static void notifyFinished(Context context, Download download) {
+        NotificationManager manager = (NotificationManager)
+                context.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (manager == null) return;
+        boolean ok = download.state == Download.STATE_COMPLETED;
+        manager.notify(download.request.id.hashCode(), builder(context)
+                .setSmallIcon(ok ? android.R.drawable.stat_sys_download_done
+                        : android.R.drawable.stat_notify_error)
+                .setContentTitle(movieName(download))
+                .setContentText(ok ? "اكتمل التنزيل" : "فشل التنزيل")
+                .setContentIntent(openDownloads(context))
+                .setAutoCancel(true)
+                .build());
     }
 }
