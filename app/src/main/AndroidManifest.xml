@@ -87,5 +87,13 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".PhoneHomeActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".DownloadsActivity"
+            android:exported="false" />
+
     </application>
 </manifest>
