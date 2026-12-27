@@ -673,11 +673,7 @@ public class PlayerActivity extends Activity {
     }
 
     private String qualityName(int height) {
-        if (height <= 360) return "360p";
-        if (height <= 480) return "480p";
-        if (height <= 720) return "720p";
-        if (height <= 1080) return "1080p";
-        return height + "p";
+        return QualityPicker.qualityName(height);
     }
 
     private void seek(long delta) {
