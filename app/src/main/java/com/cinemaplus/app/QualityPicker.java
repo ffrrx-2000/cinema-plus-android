@@ -193,6 +193,7 @@ final class QualityPicker {
 
             TextView name = label(activity, height + "p", 17, Color.WHITE);
             name.setTypeface(Typeface.DEFAULT_BOLD);
+            name.setGravity(Gravity.RIGHT);
             row.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
 
             String kind = height > 1080 ? "فائقة" : height == 1080 ? "Full HD"
