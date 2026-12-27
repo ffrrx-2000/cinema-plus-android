@@ -126,6 +126,18 @@ public final class OfflineDownloadStore {
         return MediaItem.fromUri(url);
     }
 
+    public static void tagEpisode(Context context, String id, String series,
+                                  int season, int episode) throws Exception {
+        JSONArray movies = read(context);
+        for (int i = 0; i < movies.length(); i++) {
+            JSONObject movie = movies.optJSONObject(i);
+            if (movie != null && id.equals(movie.optString("id"))) {
+                movie.put("series", series).put("season", season).put("episode", episode);
+            }
+        }
+        prefs(context).edit().putString(ITEMS, movies.toString()).apply();
+    }
+
     public static JSONArray getMovies(Context context) {
         JSONArray saved = read(context);
         JSONArray result = new JSONArray();
