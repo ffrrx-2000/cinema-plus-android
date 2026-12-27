@@ -214,19 +214,19 @@ public class MovieDetailsActivity extends Activity {
                     : "https://stream.mux.com/" +
                     (mux.contains(".m3u8") ? mux : mux + ".m3u8");
 
-            try {
-                OfflineDownloadStore.enqueue(
-                        this,
-                        id,
-                        title,
-                        poster,
-                        url
-                );
-
-                toast("تمت إضافة الفيلم إلى قائمة التنزيل");
-            } catch (Exception e) {
-                toast("تعذّر بدء التنزيل");
+            if (OfflineDownloadStore.exists(this, id)) {
+                toast("الفيلم موجود في التنزيلات، احذفه أولاً لتغيير الدقة");
+                return;
             }
+
+            QualityPicker.show(this, url, keys -> {
+                try {
+                    OfflineDownloadStore.enqueue(this, id, title, poster, url, keys);
+                    toast("تمت إضافة الفيلم إلى قائمة التنزيل");
+                } catch (Exception e) {
+                    toast("تعذّر بدء التنزيل");
+                }
+            });
         }), weight());
 
         actions.addView(action(new Icon(Icon.YOUTUBE), "إعلان", v -> {
