@@ -167,6 +167,7 @@ public class MainActivity extends Activity {
                 intent.putExtra("title", title == null ? "Cinema Plus" : title);
                 intent.putExtra("poster", poster == null ? "" : poster);
                 intent.putExtra("playlist", playlistJson == null ? "[]" : playlistJson);
+                intent.putExtra("series", webView == null ? "" : webView.getTitle());
 
                 startActivity(intent);
                 overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
