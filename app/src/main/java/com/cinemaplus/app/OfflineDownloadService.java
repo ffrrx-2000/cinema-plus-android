@@ -13,7 +13,7 @@ import androidx.media3.datasource.DefaultHttpDataSource;
 import androidx.media3.datasource.DataSource;
 import androidx.media3.datasource.cache.Cache;
 import androidx.media3.datasource.cache.CacheDataSource;
-import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor;
+import androidx.media3.datasource.cache.NoOpCacheEvictor;
 import androidx.media3.datasource.cache.SimpleCache;
 import androidx.media3.database.StandaloneDatabaseProvider;
 import androidx.media3.exoplayer.offline.Download;
@@ -39,7 +39,8 @@ public class OfflineDownloadService extends DownloadService {
         super(
                 NOTIFICATION_ID,
                 DEFAULT_FOREGROUND_NOTIFICATION_UPDATE_INTERVAL,
-                CHANNEL_ID,
+                // null: القناة ننشئها بأنفسنا داخل createNotificationChannel
+                null,
                 0,
                 0
         );
@@ -85,7 +86,7 @@ public class OfflineDownloadService extends DownloadService {
 
             downloadCache = new SimpleCache(
                     downloadDirectory,
-                    new LeastRecentlyUsedCacheEvictor(5L * 1024 * 1024 * 1024),
+                    new NoOpCacheEvictor(),
                     databaseProvider
             );
 
@@ -174,6 +175,8 @@ public class OfflineDownloadService extends DownloadService {
 
         return new CacheDataSource.Factory()
                 .setCache(cache)
+                // المشاهدة العادية تقرأ من التنزيلات ولا تكتب فيها
+                .setCacheWriteDataSinkFactory(null)
                 .setUpstreamDataSourceFactory(upstreamFactory);
     }
 
