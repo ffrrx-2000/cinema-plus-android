@@ -4,6 +4,7 @@ package com.cinemaplus.app;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.os.Build;
 
 import androidx.annotation.Nullable;
@@ -106,9 +107,52 @@ public class OfflineDownloadService extends DownloadService {
             );
 
             downloadManager.setMaxParallelDownloads(2);
+
+            // حفظ سبب فشل التنزيل الحقيقي حتى نعرضه في صفحة التنزيلات.
+            downloadManager.addListener(new DownloadManager.Listener() {
+                @Override
+                public void onDownloadChanged(
+                        DownloadManager manager,
+                        Download download,
+                        @Nullable Exception finalException
+                ) {
+                    if (download == null) return;
+
+                    SharedPreferences errors = appContext.getSharedPreferences(
+                            "cinema_offline_download_errors",
+                            Context.MODE_PRIVATE
+                    );
+
+                    String key = "error_" + download.request.id;
+
+                    if (download.state == Download.STATE_FAILED) {
+                        String message;
+                        if (finalException != null) {
+                            message = finalException.getClass().getSimpleName()
+                                    + ": " + String.valueOf(finalException.getMessage());
+                        } else {
+                            message = "Media3 failureReason=" + download.failureReason;
+                        }
+                        errors.edit().putString(key, message).apply();
+                    } else if (download.state == Download.STATE_QUEUED
+                            || download.state == Download.STATE_DOWNLOADING
+                            || download.state == Download.STATE_COMPLETED) {
+                        errors.edit().remove(key).apply();
+                    }
+                }
+            });
         }
 
         return downloadManager;
+    }
+
+    // إرجاع سبب فشل تنزيل فيلم محدد لعرضه في صفحة حسابي.
+    public static String getDownloadError(Context context, String downloadId) {
+        if (downloadId == null || downloadId.trim().isEmpty()) return "";
+        return context.getApplicationContext().getSharedPreferences(
+                "cinema_offline_download_errors",
+                Context.MODE_PRIVATE
+        ).getString("error_" + downloadId, "");
     }
 
     // إتاحة نفس ذاكرة التنزيلات للمشغل
