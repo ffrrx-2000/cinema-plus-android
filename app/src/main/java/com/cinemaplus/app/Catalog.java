@@ -16,6 +16,7 @@ final class Catalog {
     static final class Item {
         String id, title, poster, mux;
         boolean series;
+        String words = "";
     }
 
     final List<Item> all = new ArrayList<>();
@@ -36,10 +37,61 @@ final class Catalog {
         }
     }
 
+    static volatile Catalog last;
+    private final Map<String, String> more = new HashMap<>();
+    private final Map<String, Item> known = new HashMap<>();
+
+    static String normalize(String value) {
+        return value.toLowerCase(Locale.ROOT).replaceAll("[أإآ]", "ا").replace('ة', 'ه').replace('ى', 'ي')
+                .replaceAll("[\\p{Mn}:'’\\-_.]", "").replaceAll("\\s+", " ").trim();
+    }
+
+    // بطاقات discover.html: كل بطاقة تحمل اسمها
+    private void cards(String html, List<Item> into) {
+        for (String card : html.split("class=\"card-wrapper\"")) {
+            int before = into.size();
+            read(card, into);
+            if (into.size() == before) continue;
+            Item item = into.get(before);
+            Matcher data = Pattern.compile("data-title=\"([^\"]*)\"").matcher(card);
+            Matcher shown = Pattern.compile("card-details-title\">([^<]+)").matcher(card);
+            String first = data.find() ? data.group(1) : "";
+            String second = shown.find() ? shown.group(1) : "";
+            item.title = android.text.Html.fromHtml(first.isEmpty() ? second : first).toString();
+            item.words = normalize(item.title + " " + second);
+        }
+    }
+
+    // يحذف البطاقات المكررة (نفس العمل أو نفس الملصق)
+    private static void unique(List<Item> list) {
+        Set<String> seen = new HashSet<>();
+        Iterator<Item> it = list.iterator();
+        while (it.hasNext()) {
+            Item item = it.next();
+            boolean id = seen.add(item.series + item.id);
+            boolean image = seen.add(item.poster.substring(item.poster.lastIndexOf('/') + 1));
+            if (!id || !image) it.remove();
+        }
+    }
+
+    // محتوى صفحة "عرض الكل" إن وجدت في الموقع
+    List<Item> full(String heading) {
+        List<Item> section = sections.containsKey(heading) ? sections.get(heading) : newest();
+        String page = more.get(heading);
+        if (page == null) return section;
+        List<Item> list = new ArrayList<>(section);
+        try {
+            read(fetch(new URL(new URL(SITE), page).toString()), list);
+        } catch (IOException ignored) {
+        }
+        unique(list);
+        return list;
+    }
+
     static Catalog load() throws IOException {
         Catalog catalog = new Catalog();
-        Map<String, Item> known = new HashMap<>();
-        catalog.read(fetch(SITE + "discover.html"), known, catalog.all);
+        catalog.cards(fetch(SITE + "discover.html"), catalog.all);
+        unique(catalog.all);
 
         String home = fetch(SITE + "index.html")
                 .replaceAll("(?s)<!--.*?-->|<script.*?</script>|<style.*?</style>", "");
@@ -50,16 +102,21 @@ final class Catalog {
                     h.group(1).replaceAll("<img[^>]*>", "")).toString().trim() : "";
             if (heading.isEmpty()) heading = "مختارات";
             List<Item> list = new ArrayList<>();
-            catalog.read(part, known, list);
+            catalog.read(part, list);
+            Matcher link = Pattern.compile("(?s)<a\\s[^>]*?href=\"([^\"#]+\\.html[^\"]*)\"[^>]*>(?:(?!</a>).)*?عرض الكل")
+                    .matcher(part);
+            if (link.find()) catalog.more.put(heading, link.group(1));
             if (list.isEmpty()) continue;
             if (catalog.sections.containsKey(heading)) catalog.sections.get(heading).addAll(list);
             else catalog.sections.put(heading, list);
         }
+        for (List<Item> list : catalog.sections.values()) unique(list);
         if (catalog.all.isEmpty()) throw new IOException("empty");
+        last = catalog;
         return catalog;
     }
 
-    private void read(String html, Map<String, Item> known, List<Item> into) {
+    private void read(String html, List<Item> into) {
         Matcher link = Pattern.compile("(?s)<a\\s[^>]*?href=\"(?:movie\\.html\\?tmdb=(\\d+)&(?:amp;)?mux=([A-Za-z0-9_-]+)"
                 + "|series/(\\d+)\\.html)\"[^>]*>(.*?)</a>").matcher(html);
         while (link.find()) {
@@ -79,6 +136,7 @@ final class Catalog {
                 Matcher name = Pattern.compile("(?:data-title=\"|card-details-title\">)([^<\"]+)")
                         .matcher(around.substring(Math.min(500, link.start())));
                 item.title = name.find() ? android.text.Html.fromHtml(name.group(1)).toString() : "";
+                item.words = normalize(item.title);
                 known.put(series + id, item);
             }
             if (!into.contains(item)) into.add(item);
