@@ -181,6 +181,29 @@ final class Catalog {
         return list;
     }
 
+    // ترتيب TMDB، ونأخذ منه فقط ما هو متوفر عندك حتى يكتمل العدد
+    List<Item> ranked(String path, boolean series, int wanted) {
+        Map<String, Item> mine = new HashMap<>();
+        for (Item item : all) {
+            if (item.series == series) mine.put(item.id, item);
+        }
+        List<Item> list = new ArrayList<>();
+        try {
+            for (int page = 1; page <= 8 && list.size() < wanted; page++) {
+                org.json.JSONObject answer = new org.json.JSONObject(fetch("https://api.themoviedb.org/3/"
+                        + path + (path.contains("?") ? "&" : "?") + "api_key=" + KEY + "&page=" + page));
+                org.json.JSONArray results = answer.getJSONArray("results");
+                for (int i = 0; i < results.length() && list.size() < wanted; i++) {
+                    Item item = mine.get(results.getJSONObject(i).optString("id"));
+                    if (item != null && !list.contains(item)) list.add(item);
+                }
+                if (page >= answer.optInt("total_pages", 1)) break;
+            }
+        } catch (Exception ignored) {
+        }
+        return list;
+    }
+
     // ترتيب أفلامك حسب رواجها هذا الأسبوع في TMDB
     List<Item> top() {
         List<Item> top = new ArrayList<>();
