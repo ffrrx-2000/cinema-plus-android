@@ -45,6 +45,13 @@ final class Ui {
         return shape;
     }
 
+    static boolean online(android.content.Context context) {
+        android.net.ConnectivityManager manager = (android.net.ConnectivityManager)
+                context.getSystemService(android.content.Context.CONNECTIVITY_SERVICE);
+        android.net.NetworkInfo network = manager == null ? null : manager.getActiveNetworkInfo();
+        return network != null && network.isConnected();
+    }
+
     // يحفظ المحتوى بعيداً عن شريط الحالة وأزرار النظام
     static void insets(View root, View header) {
         root.setOnApplyWindowInsetsListener((v, in) -> {
