@@ -54,7 +54,9 @@ public class BrowseActivity extends Activity {
             input.setPadding(dp(18), dp(11), dp(18), dp(11));
             top.addView(input, new LinearLayout.LayoutParams(0, -2, 1));
         } else {
-            top.addView(Ui.bold(this, section, 19, Color.WHITE));
+            TextView name = Ui.bold(this, section, 19, Color.WHITE);
+            name.setGravity(Gravity.RIGHT);
+            top.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
         }
         root.addView(top);
 
