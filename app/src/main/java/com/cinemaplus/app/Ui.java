@@ -63,33 +63,52 @@ final class Ui {
         });
     }
 
+    // شريط عائم: القسم الحالي كبسولة حمراء بأيقونة واسم
     static View nav(Activity a, int selected, boolean light) {
         LinearLayout bar = new LinearLayout(a);
         bar.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        bar.setBackgroundColor(light ? Color.WHITE : Color.rgb(16, 16, 21));
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(dp(a, 8), dp(a, 8), dp(a, 8), dp(a, 8));
+        GradientDrawable back = round(a, light ? Color.WHITE : Color.rgb(24, 24, 31), 32);
+        back.setStroke(dp(a, 1), light ? 0x22000000 : 0x1FFFFFFF);
+        bar.setBackground(back);
+        bar.setElevation(dp(a, 10));
+
         String[] names = {"الرئيسية", "التنزيلات", "حسابي"};
-        int[] icons = {SettingsScreen.HOME, 0, SettingsScreen.USER};
+        int[] icons = {Icons.HOME, Icons.DOWNLOAD, Icons.USER};
         for (int i = 0; i < names.length; i++) {
             int index = i;
-            int color = i == selected ? RED : Color.GRAY;
-            TextView item = text(a, names[i], 12, color);
+            boolean on = i == selected;
+            LinearLayout item = new LinearLayout(a);
             item.setGravity(Gravity.CENTER);
-            android.graphics.drawable.Drawable icon;
-            if (i == DOWNLOADS) {
-                icon = a.getDrawable(android.R.drawable.stat_sys_download_done).mutate();
-                icon.setTint(color);
-            } else {
-                icon = new SettingsScreen.Icon(icons[i], color);
+            item.setContentDescription(names[i]);
+            item.setFocusable(true);
+            if (on) {
+                GradientDrawable capsule = new GradientDrawable(
+                        GradientDrawable.Orientation.RIGHT_LEFT,
+                        new int[]{Color.rgb(255, 52, 64), Color.rgb(176, 6, 16)});
+                capsule.setCornerRadius(dp(a, 24));
+                item.setBackground(capsule);
             }
-            icon.setBounds(0, 0, dp(a, 24), dp(a, 24));
-            item.setCompoundDrawables(null, icon, null, null);
-            item.setPadding(0, dp(a, 8), 0, 0);
+            android.widget.ImageView icon = new android.widget.ImageView(a);
+            icon.setImageDrawable(new Icons(icons[i], on ? Color.WHITE : Color.rgb(140, 140, 152)));
+            item.addView(icon, new LinearLayout.LayoutParams(dp(a, 24), dp(a, 24)));
+            if (on) {
+                TextView name = bold(a, names[i], 14, Color.WHITE);
+                name.setPadding(0, 0, dp(a, 8), 0);
+                item.addView(name);
+            }
             item.setOnClickListener(v -> {
                 if (index != selected) open(a, index);
             });
-            bar.addView(item, new LinearLayout.LayoutParams(0, dp(a, 60), 1));
+            bar.addView(item, new LinearLayout.LayoutParams(0, dp(a, 48), on ? 1.6f : 1f));
         }
-        return bar;
+
+        android.widget.FrameLayout wrap = new android.widget.FrameLayout(a);
+        wrap.setPadding(dp(a, 16), dp(a, 6), dp(a, 16), dp(a, 10));
+        wrap.setClipToPadding(false);
+        wrap.addView(bar, new android.widget.FrameLayout.LayoutParams(-1, -2));
+        return wrap;
     }
 
     static void open(Activity a, int tab) {
