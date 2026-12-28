@@ -43,6 +43,40 @@ final class QualityPicker {
 
     private QualityPicker() {}
 
+    interface Choice {
+        void pick(int index);
+    }
+
+    // قائمة داكنة مع علامة على الخيار الحالي
+    static void choose(Activity a, String title, List<String> labels, int selected, Choice choice) {
+        LinearLayout box = box(a, title);
+        Dialog dialog = sheet(a, box);
+        for (int i = 0; i < labels.size(); i++) {
+            int index = i;
+            boolean on = i == selected;
+            LinearLayout row = new LinearLayout(a);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(a, 18), dp(a, 11), dp(a, 18), dp(a, 11));
+            row.setBackground(new RippleDrawable(ColorStateList.valueOf(0x55E50914),
+                    round(on ? 0xFF3A1418 : 0xFF222228, dp(a, 14)), null));
+            TextView name = label(a, labels.get(i), 16, Color.WHITE);
+            name.setTypeface(Typeface.DEFAULT_BOLD);
+            name.setGravity(Gravity.RIGHT);
+            row.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
+            row.addView(label(a, on ? "●" : "○", 18, on ? 0xFFE50914 : Color.GRAY));
+            row.setOnClickListener(v -> {
+                dialog.dismiss();
+                choice.pick(index);
+            });
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
+            p.topMargin = dp(a, 8);
+            box.addView(row, p);
+        }
+        dialog.show();
+        dialog.getWindow().setLayout(Math.min(dp(a, 420),
+                a.getResources().getDisplayMetrics().widthPixels), -2);
+    }
+
     static int lastHeight;
 
     private static HlsPlaylist fetch(String url) throws IOException {
