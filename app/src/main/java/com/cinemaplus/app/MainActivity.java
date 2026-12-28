@@ -40,27 +40,12 @@ public class MainActivity extends Activity {
         int width = getResources().getDisplayMetrics().widthPixels;
 
         splash = new FrameLayout(this);
-        splash.setBackgroundColor(SPLASH_COLOR);
+        splash.setBackgroundColor(Ui.BACK);
         splash.setClickable(true);
-
-        ImageView logo = new ImageView(this);
-        logo.setImageResource(R.drawable.cinema_logo);
-        splash.addView(logo, new FrameLayout.LayoutParams(width, width, Gravity.CENTER));
-
-        // دمج أطراف الصورة مع الخلفية
-        int clear = SPLASH_COLOR & 0x00FFFFFF;
-        GradientDrawable fade = new GradientDrawable();
-        fade.setGradientType(GradientDrawable.RADIAL_GRADIENT);
-        fade.setGradientRadius(width / 2f);
-        fade.setColors(new int[]{clear, clear, clear, SPLASH_COLOR});
-        View edges = new View(this);
-        edges.setBackground(fade);
-        splash.addView(edges, new FrameLayout.LayoutParams(width, width, Gravity.CENTER));
 
         int size = (int) (42 * density);
         FrameLayout.LayoutParams bottom = new FrameLayout.LayoutParams(
-                size, size, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-        bottom.bottomMargin = (int) (90 * density);
+                size, size, Gravity.CENTER);
         spinner = new ProgressBar(this);
         spinner.setIndeterminateTintList(ColorStateList.valueOf(Color.rgb(229, 9, 20)));
         splash.addView(spinner, bottom);
@@ -179,7 +164,8 @@ public class MainActivity extends Activity {
 
         String web = getIntent().getStringExtra("web");
         if (web == null) {
-            startActivity(new Intent(this, PhoneHomeActivity.class));
+            startActivity(Ui.online(this) ? new Intent(this, PhoneHomeActivity.class)
+                    : new Intent(this, DownloadsActivity.class).putExtra("offline", true));
             finish();
             return;
         }
