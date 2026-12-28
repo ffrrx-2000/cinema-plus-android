@@ -163,7 +163,9 @@ public class PhoneHomeActivity extends Activity {
         LinearLayout head = new LinearLayout(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
         head.setPadding(dp(16), dp(14), dp(16), dp(4));
-        head.addView(Ui.bold(this, heading, 17, Color.WHITE), new LinearLayout.LayoutParams(0, -2, 1));
+        TextView name = Ui.bold(this, heading, 17, Color.WHITE);
+        name.setGravity(Gravity.RIGHT);
+        head.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
         if (all) {
             TextView view = Ui.text(this, "عرض الكل ‹", 13, Ui.RED);
             view.setPadding(dp(10), dp(8), 0, dp(8));
