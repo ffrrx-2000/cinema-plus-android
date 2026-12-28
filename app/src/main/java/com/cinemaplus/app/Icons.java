@@ -7,7 +7,7 @@ import android.widget.ImageView;
 
 // أيقونات مرسومة بشبكة 24×24
 final class Icons extends Drawable {
-    static final int PLAY = 0, PAUSE = 1, DOWNLOAD = 2, TRASH = 3, RETRY = 4;
+    static final int PLAY = 0, PAUSE = 1, DOWNLOAD = 2, TRASH = 3, RETRY = 4, HOME = 5, USER = 6;
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final int type;
@@ -58,6 +58,21 @@ final class Icons extends Drawable {
                 path.lineTo(17, 11);
                 path.moveTo(5, 20);
                 path.lineTo(19, 20);
+            } else if (type == HOME) {
+                path.moveTo(4, 11);
+                path.lineTo(12, 4);
+                path.lineTo(20, 11);
+                path.moveTo(6, 10);
+                path.lineTo(6, 20);
+                path.lineTo(10, 20);
+                path.lineTo(10, 14);
+                path.lineTo(14, 14);
+                path.lineTo(14, 20);
+                path.lineTo(18, 20);
+                path.lineTo(18, 10);
+            } else if (type == USER) {
+                path.addCircle(12, 8, 4, Path.Direction.CW);
+                path.addArc(new RectF(5, 14, 19, 27), 180, 180);
             } else if (type == TRASH) {
                 path.moveTo(4, 7);
                 path.lineTo(20, 7);
