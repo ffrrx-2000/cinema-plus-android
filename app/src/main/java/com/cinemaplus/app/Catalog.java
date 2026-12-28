@@ -16,7 +16,9 @@ final class Catalog {
     static final class Item {
         String id, title, poster, mux;
         boolean series;
+        boolean soon; // رابط go: أي بلا رابط تشغيل
         String words = "";
+        String year = "", rating = "";
     }
 
     final List<Item> all = new ArrayList<>();
@@ -59,6 +61,10 @@ final class Catalog {
             String second = shown.find() ? shown.group(1) : "";
             item.title = android.text.Html.fromHtml(first.isEmpty() ? second : first).toString();
             item.words = normalize(item.title + " " + second);
+            Matcher year = Pattern.compile("class=\"year\">\\s*(\\d{4})").matcher(card);
+            Matcher rating = Pattern.compile("fa-star[^>]*></i>\\s*<span>\\s*([\\d.]+)").matcher(card);
+            if (year.find()) item.year = year.group(1);
+            if (rating.find()) item.rating = rating.group(1);
         }
     }
 
@@ -68,6 +74,10 @@ final class Catalog {
         Iterator<Item> it = list.iterator();
         while (it.hasNext()) {
             Item item = it.next();
+            if (item.soon) {
+                it.remove();
+                continue;
+            }
             boolean id = seen.add(item.series + item.id);
             boolean image = seen.add(item.poster.substring(item.poster.lastIndexOf('/') + 1));
             if (!id || !image) it.remove();
@@ -111,6 +121,9 @@ final class Catalog {
             else catalog.sections.put(heading, list);
         }
         for (List<Item> list : catalog.sections.values()) unique(list);
+        for (Iterator<List<Item>> it = catalog.sections.values().iterator(); it.hasNext(); ) {
+            if (it.next().isEmpty()) it.remove();
+        }
         if (catalog.all.isEmpty()) throw new IOException("empty");
         last = catalog;
         return catalog;
@@ -118,18 +131,22 @@ final class Catalog {
 
     private void read(String html, List<Item> into) {
         Matcher link = Pattern.compile("(?s)<a\\s[^>]*?href=\"(?:movie\\.html\\?tmdb=(\\d+)&(?:amp;)?mux=([A-Za-z0-9_-]+)"
-                + "|series/(\\d+)\\.html)\"[^>]*>(.*?)</a>").matcher(html);
+                + "|series/(\\d+)\\.html|go:(\\d+))\"[^>]*>(.*?)</a>").matcher(html);
         while (link.find()) {
-            boolean series = link.group(3) != null;
-            String id = series ? link.group(3) : link.group(1);
+            boolean soon = link.group(4) != null;
+            String id = soon ? link.group(4) : link.group(3) != null ? link.group(3) : link.group(1);
+            boolean series = link.group(3) != null
+                    || soon && (html.contains("data-type=\"مسلسلات\"") && html.indexOf("data-type=") == html.lastIndexOf("data-type=")
+                    || known.containsKey("true" + id));
             Item item = known.get(series + id);
             if (item == null) {
-                Matcher image = Pattern.compile("<img[^>]*?\\s(?:data-)?src=\"\\s*(http[^\"]+)\"").matcher(link.group(4));
+                Matcher image = Pattern.compile("<img[^>]*?\\s(?:data-)?src=\"\\s*(http[^\"]+)\"").matcher(link.group(5));
                 if (!image.find()) continue;
                 item = new Item();
                 item.id = id;
                 item.series = series;
                 item.mux = link.group(2);
+                item.soon = soon;
                 item.poster = image.group(1);
                 String around = html.substring(Math.max(0, link.start() - 500),
                         Math.min(html.length(), link.end() + 700));
@@ -138,6 +155,11 @@ final class Catalog {
                 item.title = name.find() ? android.text.Html.fromHtml(name.group(1)).toString() : "";
                 item.words = normalize(item.title);
                 known.put(series + id, item);
+            }
+            // إذا توفر رابط لاحقاً يصبح العمل متاحاً
+            if (item.soon && !soon) {
+                item.soon = false;
+                item.mux = link.group(2);
             }
             if (!into.contains(item)) into.add(item);
         }
@@ -149,6 +171,14 @@ final class Catalog {
             if (entry.getKey().matches(".*(جديد|حديث|أحدث|احدث|مؤخر).*")) return entry.getValue();
         }
         return all;
+    }
+
+    // للسلايدر: أحدث ما يمكن تشغيله فقط
+    List<Item> playable() {
+        List<Item> list = new ArrayList<>();
+        for (Item item : newest()) if (!item.soon) list.add(item);
+        if (list.isEmpty()) for (Item item : all) if (!item.soon) list.add(item);
+        return list;
     }
 
     // ترتيب أفلامك حسب رواجها هذا الأسبوع في TMDB
@@ -163,7 +193,7 @@ final class Catalog {
                     org.json.JSONObject found = results.getJSONObject(i);
                     boolean series = "tv".equals(found.optString("media_type"));
                     for (Item item : all) {
-                        if (item.series == series && item.id.equals(found.optString("id"))
+                        if (!item.soon && item.series == series && item.id.equals(found.optString("id"))
                                 && !top.contains(item)) top.add(item);
                     }
                 }
