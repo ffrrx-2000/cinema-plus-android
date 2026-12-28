@@ -87,6 +87,7 @@ public class PhoneHomeActivity extends Activity {
                 runOnUiThread(() -> show(loaded));
                 List<Catalog.Item> top = loaded.top();
                 runOnUiThread(() -> showTop(top));
+                tmdbRows(loaded);
             } catch (Exception e) {
                 runOnUiThread(this::failed);
             }
@@ -122,15 +123,29 @@ public class PhoneHomeActivity extends Activity {
         }
         resumeBox = box();
         topBox = box();
-        String newestName = "أضيف حديثاً";
-        for (Map.Entry<String, List<Catalog.Item>> entry : catalog.sections.entrySet()) {
-            if (entry.getValue() == newest) newestName = entry.getKey();
-        }
-        row(page, newestName, newest);
+        row(page, "أضيف حديثاً", newest);
+        // أقسام موقعك كما هي
         for (Map.Entry<String, List<Catalog.Item>> entry : catalog.sections.entrySet()) {
             if (entry.getValue() != newest) row(page, entry.getKey(), entry.getValue());
         }
         continueWatching();
+    }
+
+    // الأكثر شعبية من TMDB، مما هو متوفر عندك
+    private void tmdbRows(Catalog loaded) {
+        addRow(loaded, "أفضل أفلام 2026", loaded.ranked(
+                "discover/movie?sort_by=popularity.desc&primary_release_year=2026", false, 20));
+        addRow(loaded, "الأكثر مشاهدة", loaded.ranked("movie/popular", false, 20));
+    }
+
+    private void addRow(Catalog loaded, String heading, List<Catalog.Item> items) {
+        if (items.size() < 4) return;
+        runOnUiThread(() -> {
+            if (isDestroyed() || catalog != loaded) return;
+            // يُحفظ القسم ليفتحه زر "عرض الكل"
+            loaded.sections.put(heading, items);
+            row(page, heading, items);
+        });
     }
 
     private LinearLayout box() {
@@ -255,24 +270,28 @@ public class PhoneHomeActivity extends Activity {
         FrameLayout frame = poster(fallback, v -> startActivity(
                 new Intent(this, MovieDetailsActivity.class).putExtra("tmdb", id).putExtra("mux", mux)));
         ImageView image = (ImageView) frame.getChildAt(0);
-        TextView play = Ui.text(this, "▶", 18, Color.WHITE);
+        TextView play = Ui.text(this, "▶", 13, Color.WHITE);
         play.setGravity(Gravity.CENTER);
         play.setBackground(Ui.round(this, 0x99000000, 24));
-        frame.addView(play, new FrameLayout.LayoutParams(dp(44), dp(44), Gravity.CENTER));
+        frame.addView(play, new FrameLayout.LayoutParams(dp(32), dp(32), Gravity.CENTER));
+        // خلفية رمادية للشريط ثم الجزء المشاهَد بالأحمر
+        View track = new View(this);
+        track.setBackgroundColor(0x99777777);
+        frame.addView(track, new FrameLayout.LayoutParams(-1, dp(4), Gravity.BOTTOM));
         View bar = new View(this);
         bar.setBackgroundColor(Ui.RED);
-        frame.addView(bar, new FrameLayout.LayoutParams(dp(220) * percent / 100, dp(4),
+        frame.addView(bar, new FrameLayout.LayoutParams(dp(150) * percent / 100, dp(4),
                 Gravity.BOTTOM | Gravity.LEFT));
-        card.addView(frame, new LinearLayout.LayoutParams(dp(220), dp(124)));
+        card.addView(frame, new LinearLayout.LayoutParams(dp(150), dp(84)));
 
         TextView title = Ui.bold(this, name, 13, Color.WHITE);
         title.setSingleLine(true);
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        card.addView(title, new LinearLayout.LayoutParams(dp(220), -2));
-        String reached = seconds <= 0 ? "لم تبدأ بعد" : "وصلت إلى " + (seconds >= 3600
-                ? String.format(Locale.US, "%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60)
-                : String.format(Locale.US, "%d:%02d", seconds / 60, seconds % 60)) + " • " + percent + "%";
-        card.addView(Ui.text(this, reached, 11, Color.GRAY));
+        card.addView(title, new LinearLayout.LayoutParams(dp(150), -2));
+        // تقدير أولي من النسبة، ثم يُضبط بمدة الفيلم من TMDB
+        TextView left = Ui.text(this, seconds > 0 && percent > 0
+                ? remaining(seconds * (100 - percent) / percent) : "لم تبدأ بعد", 11, Color.GRAY);
+        card.addView(left);
 
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2);
         p.setMargins(dp(5), 0, dp(5), 0);
@@ -281,14 +300,26 @@ public class PhoneHomeActivity extends Activity {
         // صورة عريضة للبطاقة المستطيلة
         new Thread(() -> {
             try {
-                String path = new JSONObject(Catalog.fetch("https://api.themoviedb.org/3/movie/" + id
-                        + "?api_key=" + Catalog.KEY)).optString("backdrop_path");
-                if (path.startsWith("/")) {
-                    runOnUiThread(() -> PosterCache.load(this, "https://image.tmdb.org/t/p/w500" + path, image));
-                }
+                JSONObject data = new JSONObject(Catalog.fetch("https://api.themoviedb.org/3/movie/" + id
+                        + "?api_key=" + Catalog.KEY));
+                String path = data.optString("backdrop_path");
+                long total = data.optInt("runtime") * 60L;
+                runOnUiThread(() -> {
+                    if (isDestroyed()) return;
+                    if (seconds > 0 && total > seconds) left.setText(remaining(total - seconds));
+                    if (path.startsWith("/")) {
+                        PosterCache.load(this, "https://image.tmdb.org/t/p/w500" + path, image);
+                    }
+                });
             } catch (Exception ignored) {
             }
         }).start();
+    }
+
+    private static String remaining(long seconds) {
+        long minutes = Math.max(1, seconds / 60);
+        return minutes < 60 ? "متبقي " + minutes + " د"
+                : "متبقي " + minutes / 60 + " س " + minutes % 60 + " د";
     }
 
     private static long time(Object movie) {
