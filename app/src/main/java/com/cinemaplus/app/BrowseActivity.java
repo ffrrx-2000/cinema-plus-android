@@ -74,15 +74,36 @@ public class BrowseActivity extends Activity {
             public long getItemId(int i) { return i; }
 
             public View getView(int i, View old, ViewGroup parent) {
-                ImageView image = old instanceof ImageView ? (ImageView) old : new ImageView(BrowseActivity.this);
-                image.setLayoutParams(new AbsListView.LayoutParams(-1, cell * 3 / 2));
-                image.setScaleType(ImageView.ScaleType.CENTER_CROP);
-                image.setBackground(Ui.round(BrowseActivity.this, Ui.CARD, 12));
-                image.setClipToOutline(true);
+                LinearLayout box = (LinearLayout) old;
+                if (box == null) {
+                    Activity a = BrowseActivity.this;
+                    box = new LinearLayout(a);
+                    box.setOrientation(LinearLayout.VERTICAL);
+                    box.setBackground(Ui.round(a, Ui.CARD, 12));
+                    box.setClipToOutline(true);
+                    ImageView image = new ImageView(a);
+                    image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                    box.addView(image, new LinearLayout.LayoutParams(-1, cell * 3 / 2));
+                    TextView name = Ui.bold(a, "", 12, Color.WHITE);
+                    name.setSingleLine(true);
+                    name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                    name.setPadding(dp(6), dp(5), dp(6), 0);
+                    box.addView(name, new LinearLayout.LayoutParams(-1, -2));
+                    LinearLayout meta = new LinearLayout(a);
+                    meta.setPadding(dp(6), 0, dp(6), dp(6));
+                    meta.addView(Ui.text(a, "", 11, Color.GRAY), new LinearLayout.LayoutParams(0, -2, 1));
+                    meta.addView(Ui.bold(a, "", 11, 0xFFFFCC00));
+                    box.addView(meta, new LinearLayout.LayoutParams(-1, -2));
+                }
+                Catalog.Item item = shown.get(i);
+                ImageView image = (ImageView) box.getChildAt(0);
                 image.setImageDrawable(null);
-                image.setContentDescription(shown.get(i).title);
-                PosterCache.load(BrowseActivity.this, shown.get(i).poster.replace("/original/", "/w342/"), image);
-                return image;
+                PosterCache.load(BrowseActivity.this, item.poster.replace("/original/", "/w342/"), image);
+                ((TextView) box.getChildAt(1)).setText(item.title);
+                LinearLayout meta = (LinearLayout) box.getChildAt(2);
+                ((TextView) meta.getChildAt(0)).setText(item.year);
+                ((TextView) meta.getChildAt(1)).setText(item.rating.isEmpty() ? "" : "★ " + item.rating);
+                return box;
             }
         };
         grid.setAdapter(adapter);
@@ -108,7 +129,9 @@ public class BrowseActivity extends Activity {
     }
 
     static void open(Activity a, Catalog.Item item) {
-        if (item.series) {
+        if (item.series && item.soon) {
+            Toast.makeText(a, "هذا المسلسل غير متوفر للمشاهدة بعد", Toast.LENGTH_SHORT).show();
+        } else if (item.series) {
             a.startActivity(new Intent(a, MainActivity.class).putExtra("web", "series/" + item.id + ".html"));
         } else {
             a.startActivity(new Intent(a, MovieDetailsActivity.class)
@@ -116,12 +139,20 @@ public class BrowseActivity extends Activity {
         }
     }
 
+    static TextView soonBadge(Activity a) {
+        TextView badge = Ui.bold(a, "قريباً", 11, Color.WHITE);
+        badge.setGravity(Gravity.CENTER);
+        badge.setPadding(Ui.dp(a, 8), Ui.dp(a, 3), Ui.dp(a, 8), Ui.dp(a, 3));
+        badge.setBackground(Ui.round(a, 0xCC000000, 10));
+        badge.setLayoutParams(new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
+        return badge;
+    }
+
     private void show(List<Catalog.Item> list, String note) {
         shown.clear();
         shown.addAll(list);
         adapter.notifyDataSetChanged();
-        status.setText(note);
-        status.setVisibility(note.isEmpty() ? View.GONE : View.VISIBLE);
+        status.setText(note.isEmpty() ? "العدد: " + list.size() : note);
     }
 
     // البحث بالعربي والإنجليزي: أسماء المكتبة مع بحث TMDB
