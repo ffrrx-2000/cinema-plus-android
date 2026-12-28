@@ -101,8 +101,9 @@ public class PhoneHomeActivity extends Activity {
         retry.setPadding(dp(16), dp(60), dp(16), dp(20));
         retry.setOnClickListener(v -> load());
         page.addView(retry);
-        if (OfflineDownloadStore.getMovies(this).length() > 0) {
-            startActivity(new Intent(this, DownloadsActivity.class));
+        if (!Ui.online(this)) {
+            startActivity(new Intent(this, DownloadsActivity.class).putExtra("offline", true));
+            finish();
         }
     }
 
@@ -112,9 +113,13 @@ public class PhoneHomeActivity extends Activity {
         page.removeAllViews();
         page.setPadding(0, 0, 0, dp(20));
         List<Catalog.Item> newest = catalog.newest();
-        carousel = new Carousel(this, newest.subList(0, Math.min(8, newest.size())),
-                item -> BrowseActivity.open(this, item));
-        page.addView(carousel, new LinearLayout.LayoutParams(-1, carousel.height()));
+        List<Catalog.Item> playable = catalog.playable();
+        carousel = null;
+        if (!playable.isEmpty()) {
+            carousel = new Carousel(this, playable.subList(0, Math.min(8, playable.size())),
+                    item -> BrowseActivity.open(this, item));
+            page.addView(carousel, new LinearLayout.LayoutParams(-1, carousel.height()));
+        }
         resumeBox = box();
         topBox = box();
         String newestName = "أضيف حديثاً";
@@ -183,7 +188,9 @@ public class PhoneHomeActivity extends Activity {
         LinearLayout line = line(parent, heading, true);
         for (int i = 0; i < Math.min(20, items.size()); i++) {
             Catalog.Item item = items.get(i);
-            add(line, poster(item.poster, v -> BrowseActivity.open(this, item)));
+            FrameLayout card = poster(item.poster, v -> BrowseActivity.open(this, item));
+            if (item.soon) card.addView(BrowseActivity.soonBadge(this));
+            add(line, card);
         }
     }
 
