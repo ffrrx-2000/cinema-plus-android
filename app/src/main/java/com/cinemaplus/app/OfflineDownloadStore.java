@@ -71,6 +71,10 @@ public final class OfflineDownloadStore {
         movie.put("url", url);
         movie.put("status", "queued");
         movie.put("percent", 0);
+        if (poster != null) {
+            PosterCache.load(context.getApplicationContext(),
+                    poster.replace("/original/", "/w342/"), new android.widget.ImageView(context));
+        }
 
         JSONArray movies = read(context);
         JSONArray updated = new JSONArray();
@@ -155,6 +159,7 @@ public final class OfflineDownloadStore {
                 if (download != null) {
                     movie.put("status", status(download.state));
                     movie.put("percent", download.getPercentDownloaded());
+                    movie.put("bytes", download.getBytesDownloaded());
                 } else {
                     movie.put("status", "queued");
                     movie.put("percent", 0);
