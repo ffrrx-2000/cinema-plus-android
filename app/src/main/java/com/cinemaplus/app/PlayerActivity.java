@@ -33,6 +33,7 @@ import androidx.media3.common.Format;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.Player;
 import androidx.media3.common.TrackSelectionOverride;
+import androidx.media3.common.TrackSelectionParameters;
 import androidx.media3.common.Tracks;
 import androidx.media3.datasource.DataSource;
 import androidx.media3.exoplayer.ExoPlayer;
@@ -183,7 +184,12 @@ public class PlayerActivity extends Activity {
         player.addListener(new Player.Listener() {
             @Override
             public void onIsPlayingChanged(boolean playing) {
-                playIcon.setIcon(playing ? I_PAUSE : I_PLAY);
+                showPlayState();
+            }
+
+            @Override
+            public void onPlayWhenReadyChanged(boolean ready, int reason) {
+                showPlayState();
             }
 
             @Override
@@ -324,6 +330,11 @@ public class PlayerActivity extends Activity {
         return name == null || name.trim().isEmpty() ? "مسلسل" : name.trim();
     }
 
+    private void showPlayState() {
+        playIcon.setIcon(player.getPlayWhenReady()
+                && player.getPlaybackState() != Player.STATE_ENDED ? I_PAUSE : I_PLAY);
+    }
+
     private void groupEpisodes() {
         seasonMap.clear();
 
@@ -401,11 +412,11 @@ public class PlayerActivity extends Activity {
         playBox.setElevation(dp(8));
         playBox.setPadding(dp(14), dp(14), dp(14), dp(14));
 
-        playIcon = new IconView(this, I_PLAY, Color.WHITE);
+        playIcon = new IconView(this, I_PAUSE, Color.WHITE);
         playBox.addView(playIcon, new FrameLayout.LayoutParams(-1, -1));
         playBox.setOnClickListener(v -> {
             if (player != null) {
-                if (player.isPlaying()) player.pause();
+                if (player.getPlayWhenReady()) player.pause();
                 else player.play();
             }
             resetHideTimer();
@@ -657,6 +668,7 @@ public class PlayerActivity extends Activity {
         sheetTitle.setText("الحلقات  •  الموسم " + season);
 
         for (JSONObject item : list) {
+            if (item.optString("title").contains("NaN")) continue;
             String url = item.optString("url", "");
             String title = item.optString("title", "الحلقة " + item.optInt("episode"));
             String imageUrl = item.optString("poster", "");
@@ -670,7 +682,9 @@ public class PlayerActivity extends Activity {
             image.setScaleType(ImageView.ScaleType.CENTER_CROP);
             image.setBackground(round(0xFF252B38, dp(9)));
 
-            card.addView(image, new LinearLayout.LayoutParams(dp(164), dp(96)));
+            FrameLayout frame = new FrameLayout(this);
+            frame.addView(image, new FrameLayout.LayoutParams(-1, -1));
+            card.addView(frame, new LinearLayout.LayoutParams(dp(164), dp(96)));
 
             if (!imageUrl.isEmpty()) {
                 PosterCache.load(this, imageUrl, image);
@@ -694,12 +708,34 @@ public class PlayerActivity extends Activity {
                         play.run();
                         return;
                     }
-                    new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-                            .setTitle(title)
-                            .setPositiveButton("تشغيل", (d, w) -> play.run())
-                            .setNegativeButton("تحميل", (d, w) -> SeriesDownload.start(
-                                    this, seriesName(), java.util.Collections.singletonList(item)))
-                            .show();
+                    View open = frame.findViewWithTag("choices");
+                    if (open != null) {
+                        frame.removeView(open);
+                        return;
+                    }
+                    for (int i = 0; i < episodeCards.getChildCount(); i++) {
+                        View other = episodeCards.getChildAt(i).findViewWithTag("choices");
+                        if (other != null) ((FrameLayout) other.getParent()).removeView(other);
+                    }
+                    LinearLayout choices = new LinearLayout(this);
+                    choices.setTag("choices");
+                    choices.setGravity(Gravity.CENTER);
+                    choices.setBackground(round(0xB30B0B0F, dp(9)));
+                    ImageView start = Icons.button(this, Icons.PLAY, Ui.RED, 46);
+                    start.setContentDescription("تشغيل");
+                    start.setOnClickListener(x -> play.run());
+                    ImageView save = Icons.button(this, Icons.DOWNLOAD, 0x55FFFFFF, 46);
+                    save.setContentDescription("تحميل");
+                    save.setOnClickListener(x -> {
+                        frame.removeView(choices);
+                        SeriesDownload.start(this, seriesName(),
+                                java.util.Collections.singletonList(item));
+                    });
+                    LinearLayout.LayoutParams each = new LinearLayout.LayoutParams(dp(46), dp(46));
+                    each.setMargins(dp(10), 0, dp(10), 0);
+                    choices.addView(start, each);
+                    choices.addView(save, new LinearLayout.LayoutParams(each));
+                    frame.addView(choices, new FrameLayout.LayoutParams(-1, -1));
                 });
             } else {
                 card.setAlpha(0.55f);
@@ -752,28 +788,25 @@ public class PlayerActivity extends Activity {
             return;
         }
 
-        String[] options = labels.toArray(new String[0]);
-        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-                .setTitle("اختيار الجودة")
-                .setItems(options, (dialog, which) -> {
-                    if (which == 0) {
-                        player.setTrackSelectionParameters(
-                                player.getTrackSelectionParameters().buildUpon()
-                                        .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
-                                        .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, false)
-                                        .build());
-                    } else {
-                        player.setTrackSelectionParameters(
-                                player.getTrackSelectionParameters().buildUpon()
-                                        .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, false)
-                                        .setOverrideForType(new TrackSelectionOverride(
-                                                groups.get(which).getMediaTrackGroup(),
-                                                indices.get(which)))
-                                        .build());
-                    }
-                    resetHideTimer();
-                })
-                .show();
+        int selected = 0;
+        for (int i = 1; i < labels.size(); i++) {
+            TrackSelectionOverride override = player.getTrackSelectionParameters()
+                    .overrides.get(groups.get(i).getMediaTrackGroup());
+            if (override != null && override.trackIndices.contains(indices.get(i))) selected = i;
+        }
+        labels.set(0, "تلقائي");
+        QualityPicker.choose(this, "جودة المشاهدة", labels, selected, which -> {
+            TrackSelectionParameters.Builder builder = player.getTrackSelectionParameters()
+                    .buildUpon()
+                    .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
+                    .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, false);
+            if (which > 0) {
+                builder.setOverrideForType(new TrackSelectionOverride(
+                        groups.get(which).getMediaTrackGroup(), indices.get(which)));
+            }
+            player.setTrackSelectionParameters(builder.build());
+            resetHideTimer();
+        });
     }
 
     private void showVolumeSheet() {
@@ -1191,7 +1224,7 @@ public class PlayerActivity extends Activity {
             seek(left ? 10000 : -10000);
             showControls(true);
         } else {
-            if (player.isPlaying()) player.pause();
+            if (player.getPlayWhenReady()) player.pause();
             else player.play();
             showControls(true);
         }
