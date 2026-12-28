@@ -181,6 +181,7 @@ public class DownloadsActivity extends Activity {
         }
         TextView heading = Ui.bold(this, name, 17, Color.WHITE);
         heading.setPadding(dp(4), dp(18), dp(4), 0);
+        heading.setGravity(Gravity.RIGHT);
         page.addView(heading);
         TextView total = Ui.text(this, count + " حلقة • " + size(bytes), 12, Color.GRAY);
         total.setPadding(dp(4), 0, dp(4), dp(2));
