@@ -16,7 +16,7 @@ final class Ui {
     static final int BACK = Color.rgb(11, 11, 15);
     static final int CARD = Color.rgb(26, 26, 32);
 
-    static final int HOME = 0, DISCOVER = 1, DOWNLOADS = 2, ACCOUNT = 3;
+    static final int HOME = 0, DOWNLOADS = 1, ACCOUNT = 2;
 
     private Ui() {}
 
@@ -45,12 +45,23 @@ final class Ui {
         return shape;
     }
 
+    // يحفظ المحتوى بعيداً عن شريط الحالة وأزرار النظام
+    static void insets(View root, View header) {
+        root.setOnApplyWindowInsetsListener((v, in) -> {
+            int top = in.getSystemWindowInsetTop();
+            if (header != null) header.setPadding(header.getPaddingLeft(), top + 8,
+                    header.getPaddingRight(), header.getPaddingBottom());
+            v.setPadding(0, header == null ? top : 0, 0, in.getSystemWindowInsetBottom());
+            return in;
+        });
+    }
+
     static View nav(Activity a, int selected, boolean light) {
         LinearLayout bar = new LinearLayout(a);
         bar.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         bar.setBackgroundColor(light ? Color.WHITE : Color.rgb(16, 16, 21));
-        String[] names = {"الرئيسية", "اكتشف", "التنزيلات", "حسابي"};
-        int[] icons = {SettingsScreen.HOME, SettingsScreen.COMPASS, 0, SettingsScreen.USER};
+        String[] names = {"الرئيسية", "التنزيلات", "حسابي"};
+        int[] icons = {SettingsScreen.HOME, 0, SettingsScreen.USER};
         for (int i = 0; i < names.length; i++) {
             int index = i;
             int color = i == selected ? RED : Color.GRAY;
@@ -79,8 +90,6 @@ final class Ui {
         if (tab == HOME) {
             intent = new Intent(a, PhoneHomeActivity.class)
                     .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        } else if (tab == DISCOVER) {
-            intent = new Intent(a, MainActivity.class).putExtra("web", "discover.html");
         } else {
             intent = new Intent(a, tab == DOWNLOADS ? DownloadsActivity.class : AccountActivity.class);
         }
