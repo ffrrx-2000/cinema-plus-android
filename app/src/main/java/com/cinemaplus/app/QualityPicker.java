@@ -254,6 +254,20 @@ final class QualityPicker {
             return;
         }
 
+        int preferred = activity.getSharedPreferences("settings", Activity.MODE_PRIVATE)
+                .getInt("download_quality", 0);
+        if (preferred > 0) {
+            // أقرب دقة لا تتجاوز المختارة، وإلا فالأقل
+            Integer height = null;
+            for (Integer key : best.keySet()) {
+                height = key;
+                if (key <= preferred) break;
+            }
+            lastHeight = height;
+            listener.onPicked(keysFor(playlist, best.get(height)));
+            return;
+        }
+
         LinearLayout box = box(activity, "اختر دقة التنزيل");
         Dialog dialog = sheet(activity, box);
 
