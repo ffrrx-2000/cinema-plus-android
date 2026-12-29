@@ -98,6 +98,11 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".RequestsActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".DownloadsActivity"
             android:exported="false" />
 
