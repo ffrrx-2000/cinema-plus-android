@@ -263,6 +263,15 @@ public class AccountActivity extends Activity {
         }
         item(library, "التنزيلات", String.valueOf(OfflineDownloadStore.getMovies(this).length()),
                 () -> Ui.open(this, Ui.DOWNLOADS));
+        item(library, "طلب فيلم", "", () -> startActivity(new Intent(this, RequestsActivity.class)));
+        // يظهر للمدير فقط: من له مستند في admins
+        FirebaseFirestore.getInstance().collection("admins").document(user.getUid()).get()
+                .addOnSuccessListener(found -> {
+                    if (found.exists()) {
+                        item(library, "طلبات المستخدمين", "", () -> startActivity(
+                                new Intent(this, RequestsActivity.class).putExtra("admin", true)));
+                    }
+                });
 
         LinearLayout settings = group();
         boolean allowed = android.os.Build.VERSION.SDK_INT < 24 || ((android.app.NotificationManager)
