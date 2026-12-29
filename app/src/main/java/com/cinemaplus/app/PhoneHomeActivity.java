@@ -68,6 +68,7 @@ public class PhoneHomeActivity extends Activity {
         setContentView(root);
 
         NewMoviesJob.schedule(this);
+        RequestsJob.schedule(this);
         if (android.os.Build.VERSION.SDK_INT >= 33
                 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
                 != android.content.pm.PackageManager.PERMISSION_GRANTED) {
@@ -332,6 +333,9 @@ public class PhoneHomeActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        // فحص فوري عند فتح التطبيق
+        android.content.Context app = getApplicationContext();
+        new Thread(() -> RequestsJob.check(app)).start();
         if (carousel != null) {
             carousel.start();
             continueWatching();
