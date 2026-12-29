@@ -199,109 +199,200 @@ public class AccountActivity extends Activity {
         return saved == null ? fallback : saved;
     }
 
-    // ترتيب الصفحة: الملف، ثم التنزيلات والإشعارات، ثم صفوف أفقية
+    private String openList; // القائمة المفتوحة، أو null للصفحة الرئيسية
+
+    private int surface() {
+        return light() ? Color.rgb(242, 242, 245) : Color.rgb(22, 22, 29);
+    }
+
     private void profile(FirebaseUser user) {
+        if (openList != null) {
+            category(user);
+            return;
+        }
         page.removeAllViews();
-        page.setPadding(0, dp(4), 0, dp(24));
+        page.setPadding(dp(16), dp(12), dp(16), dp(24));
         String name = value("name", user.getDisplayName());
         String bio = value("bio", "");
 
+        TextView title = text("حسابي", 24, Color.WHITE);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setGravity(Gravity.RIGHT);
+        page.addView(title, size(-1, -2, 0));
+
+        // بطاقة الملف الشخصي
+        LinearLayout card = new LinearLayout(this);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setPadding(dp(16), dp(16), dp(16), dp(16));
+        GradientDrawable back = new GradientDrawable(GradientDrawable.Orientation.RIGHT_LEFT,
+                new int[]{Color.rgb(58, 16, 24), Color.rgb(22, 22, 29)});
+        back.setCornerRadius(dp(22));
+        card.setBackground(back);
         ImageView photo = new ImageView(this);
         photo.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        photo.setBackground(round(DARK, 10));
+        photo.setBackground(round(RED, 34));
         photo.setClipToOutline(true);
         if (user.getPhotoUrl() != null) {
             PosterCache.load(this, user.getPhotoUrl().toString().replace("=s96-c", "=s300-c"), photo);
         }
-        page.addView(photo, new LinearLayout.LayoutParams(dp(84), dp(84)));
-        TextView title = text(name + "  ⌄", 20, Color.WHITE);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        title.setPadding(dp(16), dp(8), dp(16), dp(2));
-        page.addView(title, size(-2, -2, 2));
-        if (!bio.isEmpty()) page.addView(text(bio, 12, Color.GRAY), size(-1, -2, 0));
-        View.OnClickListener menu = v -> accountMenu(user, name, bio);
-        photo.setOnClickListener(menu);
-        title.setOnClickListener(menu);
+        card.addView(photo, new LinearLayout.LayoutParams(dp(68), dp(68)));
+        LinearLayout info = new LinearLayout(this);
+        info.setOrientation(LinearLayout.VERTICAL);
+        info.setPadding(dp(10), 0, dp(14), 0);
+        TextView who = Ui.bold(this, name, 18, Color.WHITE);
+        who.setGravity(Gravity.RIGHT);
+        info.addView(who);
+        String line = bio.isEmpty() ? (user.getEmail() == null ? "" : user.getEmail()) : bio;
+        TextView about = Ui.text(this, line, 12, Color.LTGRAY);
+        about.setGravity(Gravity.RIGHT);
+        about.setMaxLines(2);
+        info.addView(about);
+        card.addView(info, new LinearLayout.LayoutParams(0, -2, 1));
+        card.addView(Ui.bold(this, "تعديل", 13, Color.rgb(255, 69, 80)));
+        card.setOnClickListener(v -> edit(user, name, bio));
+        page.addView(card, size(-1, -2, 14));
 
-        shortcut(Icons.BELL, Color.rgb(229, 9, 20), "الإشعارات", 20, v -> {
-            if (android.os.Build.VERSION.SDK_INT >= 26) {
-                startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                        .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName()));
-            } else {
-                startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                        android.net.Uri.parse("package:" + getPackageName())));
-            }
+        LinearLayout library = group();
+        String[][] lists = {{"favorites", "المفضلة"}, {"watchLater", "المشاهدة لاحقاً"},
+                {"watchHistory", "سجل المشاهدة"}};
+        for (String[] entry : lists) {
+            item(library, entry[1], String.valueOf(items(entry[0]).size()), () -> {
+                openList = entry[0];
+                profile(user);
+            });
+        }
+        item(library, "التنزيلات", String.valueOf(OfflineDownloadStore.getMovies(this).length()),
+                () -> Ui.open(this, Ui.DOWNLOADS));
+
+        LinearLayout settings = group();
+        boolean allowed = android.os.Build.VERSION.SDK_INT < 24 || ((android.app.NotificationManager)
+                getSystemService(NOTIFICATION_SERVICE)).areNotificationsEnabled();
+        item(settings, "الإشعارات", allowed ? "مفعّلة" : "متوقفة", this::openNotifications);
+        item(settings, "المظهر", light() ? "فاتح" : "داكن", () -> {
+            getSharedPreferences("settings", MODE_PRIVATE).edit().putBoolean("light", !light()).apply();
+            show();
         });
-        shortcut(Icons.DOWNLOAD, Color.rgb(68, 89, 220), "التنزيلات", 6,
-                v -> Ui.open(this, Ui.DOWNLOADS));
+        int quality = getSharedPreferences("settings", MODE_PRIVATE).getInt("download_quality", 0);
+        item(settings, "جودة التنزيل", quality == 0 ? "اسأل دائماً" : quality + "p",
+                () -> chooseQuality(user));
 
-        shelf("watchHistory", "متابعة المشاهدة", true);
-        shelf("favorites", "الأفلام التي أعجبتك", false);
-        shelf("watchLater", "قائمتي", false);
+        LinearLayout more = group();
+        item(more, "الإعدادات والمساعدة", "", () -> new SettingsScreen(this, light(), () -> {
+            getSharedPreferences("settings", MODE_PRIVATE).edit().putBoolean("light", !light()).apply();
+            show();
+        }).show());
+        item(more, "تسجيل الخروج", "", () -> new android.app.AlertDialog.Builder(this,
+                android.R.style.Theme_Material_Dialog_Alert)
+                .setMessage("هل تريد تسجيل الخروج؟")
+                .setNegativeButton("إلغاء", null)
+                .setPositiveButton("خروج", (d, w) -> {
+                    FirebaseAuth.getInstance().signOut();
+                    show();
+                })
+                .show());
+        ((TextView) ((LinearLayout) more.getChildAt(more.getChildCount() - 1)).getChildAt(0))
+                .setTextColor(RED);
     }
 
-    private void shortcut(int icon, int color, String label, int top, View.OnClickListener click) {
+    private LinearLayout group() {
+        LinearLayout group = new LinearLayout(this);
+        group.setOrientation(LinearLayout.VERTICAL);
+        group.setBackground(round(surface(), 18));
+        page.addView(group, size(-1, -2, 14));
+        return group;
+    }
+
+    private void item(LinearLayout group, String label, String value, Runnable run) {
+        if (group.getChildCount() > 0) {
+            View divider = new View(this);
+            divider.setBackgroundColor(0x18888888);
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, dp(1));
+            p.setMargins(dp(16), 0, dp(16), 0);
+            group.addView(divider, p);
+        }
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(16), dp(8), dp(16), dp(8));
-        row.addView(Icons.button(this, icon, color, 46), new LinearLayout.LayoutParams(dp(46), dp(46)));
-        TextView name = text(label, 16, Color.WHITE);
-        name.setTypeface(Typeface.DEFAULT_BOLD);
+        row.setPadding(dp(16), dp(15), dp(16), dp(15));
+        TextView name = text(label, 15, Color.WHITE);
         name.setGravity(Gravity.RIGHT);
-        name.setPadding(0, 0, dp(14), 0);
         row.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
-        row.addView(text("‹", 26, Color.GRAY));
-        row.setOnClickListener(click);
-        page.addView(row, size(-1, -2, top));
+        row.addView(text(value + "  ‹", 14, Color.GRAY));
+        row.setFocusable(true);
+        row.setOnClickListener(v -> run.run());
+        group.addView(row);
     }
 
-    private void shelf(String key, String heading, boolean resume) {
-        TextView head = text(heading, 17, Color.WHITE);
-        head.setTypeface(Typeface.DEFAULT_BOLD);
-        head.setGravity(Gravity.RIGHT);
-        head.setPadding(dp(16), 0, dp(16), dp(8));
-        page.addView(head, size(-1, -2, 22));
+    private void openNotifications() {
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName()));
+        } else {
+            startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    android.net.Uri.parse("package:" + getPackageName())));
+        }
+    }
 
-        List<Map.Entry<String, Object>> list = new ArrayList<>(items(key).entrySet());
+    private void chooseQuality(FirebaseUser user) {
+        int[] values = {0, 360, 480, 720, 1080};
+        String[] names = {"اسأل دائماً", "360p", "480p", "720p", "1080p"};
+        int current = getSharedPreferences("settings", MODE_PRIVATE).getInt("download_quality", 0);
+        int selected = 0;
+        for (int i = 0; i < values.length; i++) {
+            if (values[i] == current) selected = i;
+        }
+        QualityPicker.choose(this, "جودة التنزيل", java.util.Arrays.asList(names), selected, which -> {
+            getSharedPreferences("settings", MODE_PRIVATE).edit()
+                    .putInt("download_quality", values[which]).apply();
+            profile(user);
+        });
+    }
+
+    // شبكة أفلام القائمة المختارة
+    private void category(FirebaseUser user) {
+        page.removeAllViews();
+        page.setPadding(dp(10), dp(12), dp(10), dp(24));
+        TextView title = text((openList.equals("favorites") ? "المفضلة"
+                : openList.equals("watchLater") ? "المشاهدة لاحقاً" : "سجل المشاهدة") + "  →", 20, Color.WHITE);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setGravity(Gravity.RIGHT);
+        title.setPadding(dp(6), 0, dp(6), dp(8));
+        title.setOnClickListener(v -> {
+            openList = null;
+            profile(user);
+        });
+        page.addView(title, size(-1, -2, 0));
+
+        List<Map.Entry<String, Object>> list = new ArrayList<>(items(openList).entrySet());
         Collections.sort(list, (a, b) -> Long.compare(time(b.getValue()), time(a.getValue())));
         if (list.isEmpty()) {
-            TextView empty = text("لا يوجد شيء هنا بعد", 13, Color.GRAY);
-            empty.setGravity(Gravity.RIGHT);
-            empty.setPadding(dp(16), 0, dp(16), 0);
-            page.addView(empty, size(-1, -2, 0));
+            page.addView(text("لا توجد أفلام هنا بعد", 15, Color.GRAY), size(-1, -2, 40));
             return;
         }
-
-        HorizontalScrollView slider = new HorizontalScrollView(this);
-        slider.setHorizontalScrollBarEnabled(false);
-        LinearLayout line = new LinearLayout(this);
-        line.setPadding(dp(12), 0, dp(12), 0);
-        slider.addView(line);
-        for (Map.Entry<String, Object> entry : list) {
-            String id = entry.getKey();
-            Map<?, ?> movie = (Map<?, ?>) entry.getValue();
+        int width = (getResources().getDisplayMetrics().widthPixels - dp(20)) / 3;
+        LinearLayout row = null;
+        for (int i = 0; i < list.size(); i++) {
+            if (i % 3 == 0) {
+                row = new LinearLayout(this);
+                page.addView(row, size(-1, -2, 8));
+            }
+            String id = list.get(i).getKey();
+            Map<?, ?> movie = (Map<?, ?>) list.get(i).getValue();
             String mux = movie.get("mux") == null ? "" : movie.get("mux").toString();
-
             FrameLayout cell = new FrameLayout(this);
+            cell.setPadding(dp(4), 0, dp(4), 0);
             ImageView image = new ImageView(this);
             image.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            image.setBackground(round(DARK, 6));
+            image.setBackground(round(DARK, 12));
             image.setClipToOutline(true);
             PosterCache.load(this, String.valueOf(movie.get("poster")).replace("/original/", "/w342/"), image);
             cell.addView(image, new FrameLayout.LayoutParams(-1, -1));
-
-            if (resume) {
-                String url = "https://stream.mux.com/" + mux + ".m3u8";
-                int percent = getSharedPreferences("resume", MODE_PRIVATE).getInt(url + "#percent", 0);
-                cell.addView(Icons.button(this, Icons.PLAY, 0x99000000, 40),
-                        new FrameLayout.LayoutParams(dp(40), dp(40), Gravity.CENTER));
-                View track = new View(this);
-                track.setBackgroundColor(0xAA666666);
-                cell.addView(track, new FrameLayout.LayoutParams(-1, dp(3), Gravity.BOTTOM));
+            int percent = getSharedPreferences("resume", MODE_PRIVATE)
+                    .getInt("https://stream.mux.com/" + mux + ".m3u8#percent", 0);
+            if (openList.equals("watchHistory") && percent > 0) {
                 View bar = new View(this);
                 bar.setBackgroundColor(RED);
-                cell.addView(bar, new FrameLayout.LayoutParams(dp(112) * Math.min(100, percent) / 100,
-                        dp(3), Gravity.BOTTOM | Gravity.LEFT));
+                cell.addView(bar, new FrameLayout.LayoutParams((width - dp(8)) * Math.min(100, percent) / 100,
+                        dp(4), Gravity.BOTTOM | Gravity.LEFT));
             }
             cell.setContentDescription(String.valueOf(movie.get("title")));
             cell.setOnClickListener(v -> {
@@ -309,24 +400,18 @@ public class AccountActivity extends Activity {
                 else startActivityForResult(new Intent(this, MovieDetailsActivity.class)
                         .putExtra("tmdb", id).putExtra("mux", mux), 1);
             });
-            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(112), dp(164));
-            p.setMargins(dp(4), 0, dp(4), 0);
-            line.addView(cell, p);
+            row.addView(cell, new LinearLayout.LayoutParams(width, width * 3 / 2));
         }
-        page.addView(slider, size(-1, -2, 0));
     }
 
-    private void accountMenu(FirebaseUser user, String name, String bio) {
-        new android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-                .setItems(new String[]{"تعديل الملف", "تسجيل الخروج"}, (dialog, which) -> {
-                    if (which == 0) {
-                        edit(user, name, bio);
-                    } else {
-                        FirebaseAuth.getInstance().signOut();
-                        show();
-                    }
-                })
-                .show();
+    @Override
+    public void onBackPressed() {
+        if (openList != null && FirebaseAuth.getInstance().getCurrentUser() != null) {
+            openList = null;
+            profile(FirebaseAuth.getInstance().getCurrentUser());
+        } else {
+            super.onBackPressed();
+        }
     }
 
     private static long time(Object movie) {
@@ -379,29 +464,6 @@ public class AccountActivity extends Activity {
         root.setBackgroundColor(back);
         root.setFitsSystemWindows(true);
 
-        LinearLayout top = new LinearLayout(this);
-        top.setGravity(Gravity.CENTER_VERTICAL);
-        top.setPadding(dp(16), dp(8), dp(16), dp(8));
-        TextView brand = text("صفحتي", 24, Color.WHITE);
-        brand.setTypeface(Typeface.DEFAULT_BOLD);
-        brand.setGravity(Gravity.RIGHT);
-        top.addView(brand, new LinearLayout.LayoutParams(0, -2, 1));
-        ImageView search = new ImageView(this);
-        search.setImageResource(android.R.drawable.ic_menu_search);
-        search.setColorFilter(light() ? Color.BLACK : Color.WHITE);
-        search.setContentDescription("بحث");
-        search.setPadding(dp(8), dp(8), dp(8), dp(8));
-        search.setOnClickListener(v -> startActivity(new Intent(this, BrowseActivity.class)));
-        top.addView(search, new LinearLayout.LayoutParams(dp(44), dp(44)));
-        ImageView gear = new ImageView(this);
-        gear.setImageDrawable(new SettingsScreen.Icon(SettingsScreen.GEAR, light() ? Color.BLACK : Color.WHITE));
-        gear.setPadding(dp(8), dp(8), dp(8), dp(8));
-        gear.setOnClickListener(v -> new SettingsScreen(this, light(), () -> {
-            getSharedPreferences("settings", MODE_PRIVATE).edit().putBoolean("light", !light()).apply();
-            show();
-        }).show());
-        top.addView(gear, new LinearLayout.LayoutParams(dp(44), dp(44)));
-        root.addView(top);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
 
         root.addView(Ui.nav(this, Ui.ACCOUNT, light()));
