@@ -199,66 +199,109 @@ public class AccountActivity extends Activity {
         return saved == null ? fallback : saved;
     }
 
+    private int surface() {
+        return light() ? Color.rgb(242, 242, 245) : Ui.CARD;
+    }
+
     private void profile(FirebaseUser user) {
         page.removeAllViews();
+        page.setPadding(dp(16), dp(8), dp(16), dp(24));
         String name = value("name", user.getDisplayName());
         String bio = value("bio", "");
 
-        LinearLayout header = new LinearLayout(this);
-        header.setGravity(Gravity.CENTER_VERTICAL);
+        // بطاقة الملف: صورة بإطار أحمر واسم ونبذة
+        LinearLayout hero = new LinearLayout(this);
+        hero.setOrientation(LinearLayout.VERTICAL);
+        hero.setGravity(Gravity.CENTER_HORIZONTAL);
+        hero.setPadding(dp(16), dp(22), dp(16), dp(18));
+        GradientDrawable back = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{Color.rgb(110, 10, 20), Color.rgb(48, 14, 24), Color.rgb(24, 24, 31)});
+        back.setCornerRadius(dp(28));
+        hero.setBackground(back);
+
+        FrameLayout ring = new FrameLayout(this);
+        ring.setBackground(round(RED, 56));
+        ring.setPadding(dp(3), dp(3), dp(3), dp(3));
         ImageView photo = new ImageView(this);
         photo.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        photo.setBackground(round(DARK, 50));
+        photo.setBackground(round(DARK, 53));
         photo.setClipToOutline(true);
         if (user.getPhotoUrl() != null) {
             PosterCache.load(this, user.getPhotoUrl().toString().replace("=s96-c", "=s300-c"), photo);
         }
-        header.addView(photo, new LinearLayout.LayoutParams(dp(92), dp(92)));
-        String[][] stats = {{"favorites", "المفضلة"}, {"watchLater", "لاحقاً"}, {"watchHistory", "شاهدت"}};
-        for (String[] stat : stats) {
-            header.addView(text(items(stat[0]).size() + "\n" + stat[1], 15, Color.WHITE),
-                    new LinearLayout.LayoutParams(0, -2, 1));
-        }
-        page.addView(header, size(-1, -2, 0));
+        ring.addView(photo, new FrameLayout.LayoutParams(-1, -1));
+        hero.addView(ring, new LinearLayout.LayoutParams(dp(106), dp(106)));
 
-        TextView title = text(name, 19, Color.WHITE);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        title.setGravity(Gravity.START);
-        page.addView(title, size(-1, -2, 14));
-        if (!bio.isEmpty()) {
-            TextView about = text(bio, 14, Color.LTGRAY);
-            about.setGravity(Gravity.START);
-            page.addView(about, size(-1, -2, 4));
+        TextView title = Ui.bold(this, name, 22, Color.WHITE);
+        title.setGravity(Gravity.CENTER);
+        hero.addView(title, size(-1, -2, 12));
+        String line = bio.isEmpty() ? (user.getEmail() == null ? "" : user.getEmail()) : bio;
+        if (!line.isEmpty()) {
+            TextView about = Ui.text(this, line, 13, 0xCCFFFFFF);
+            about.setGravity(Gravity.CENTER);
+            hero.addView(about, size(-1, -2, 2));
         }
 
         LinearLayout buttons = new LinearLayout(this);
-        LinearLayout.LayoutParams half = new LinearLayout.LayoutParams(0, dp(42), 1);
-        half.setMargins(dp(4), 0, dp(4), 0);
-        buttons.addView(button("تعديل الملف", DARK, v -> edit(user, name, bio)), half);
-        buttons.addView(button("تسجيل الخروج", DARK, v -> {
-            FirebaseAuth.getInstance().signOut();
-            show();
-        }), half);
-        page.addView(buttons, size(-1, -2, 16));
+        buttons.setGravity(Gravity.CENTER);
+        TextView change = Ui.bold(this, "تعديل الملف", 13, Color.rgb(20, 20, 20));
+        change.setBackground(round(Color.WHITE, 22));
+        change.setOnClickListener(v -> edit(user, name, bio));
+        TextView out = Ui.bold(this, "تسجيل الخروج", 13, Color.WHITE);
+        GradientDrawable outline = round(0x22FFFFFF, 22);
+        outline.setStroke(dp(1), 0x55FFFFFF);
+        out.setBackground(outline);
+        out.setOnClickListener(v -> new android.app.AlertDialog.Builder(this,
+                android.R.style.Theme_Material_Dialog_Alert)
+                .setMessage("هل تريد تسجيل الخروج؟")
+                .setNegativeButton("إلغاء", null)
+                .setPositiveButton("خروج", (d, w) -> {
+                    FirebaseAuth.getInstance().signOut();
+                    show();
+                })
+                .show());
+        for (TextView button : new TextView[]{change, out}) {
+            button.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams half = new LinearLayout.LayoutParams(0, dp(42), 1);
+            half.setMargins(dp(5), 0, dp(5), 0);
+            buttons.addView(button, half);
+        }
+        hero.addView(buttons, size(-1, -2, 16));
+        page.addView(hero, size(-1, -2, 0));
 
+        // بطاقات الأرقام هي نفسها أزرار الأقسام
         LinearLayout tabs = new LinearLayout(this);
-        String[][] names = {
-                {"favorites", "المفضلة"},
-                {"watchLater", "لاحقاً"},
-                {"watchHistory", "متابعة المشاهدة"}
-        };
+        String[][] names = {{"favorites", "المفضلة"}, {"watchLater", "لاحقاً"}, {"watchHistory", "شاهدت"}};
         for (String[] entry : names) {
             boolean selected = tab.equals(entry[0]);
-            TextView view = text(entry[1], 12, selected ? Color.WHITE : Color.GRAY);
-            if (selected) view.setTextColor(Color.WHITE);
-            view.setBackground(round(selected ? RED : Color.TRANSPARENT, 20));
-            view.setOnClickListener(v -> {
+            LinearLayout box = new LinearLayout(this);
+            box.setOrientation(LinearLayout.VERTICAL);
+            box.setPadding(0, dp(10), 0, dp(10));
+            box.setBackground(round(selected ? RED : surface(), 20));
+            TextView count = text(String.valueOf(items(entry[0]).size()), 22, Color.WHITE);
+            count.setTypeface(Typeface.DEFAULT_BOLD);
+            TextView label = text(entry[1], 12, Color.LTGRAY);
+            if (selected) {
+                count.setTextColor(Color.WHITE);
+                label.setTextColor(Color.WHITE);
+            }
+            box.addView(count, size(-1, -2, 0));
+            box.addView(label, size(-1, -2, 0));
+            box.setOnClickListener(v -> {
                 tab = entry[0];
                 profile(user);
             });
-            tabs.addView(view, new LinearLayout.LayoutParams(0, dp(40), 1));
+            LinearLayout.LayoutParams each = new LinearLayout.LayoutParams(0, -2, 1);
+            each.setMargins(dp(4), 0, dp(4), 0);
+            tabs.addView(box, each);
         }
-        page.addView(tabs, size(-1, -2, 22));
+        page.addView(tabs, size(-1, -2, 14));
+
+        TextView heading = text(tab.equals("favorites") ? "المفضلة"
+                : tab.equals("watchLater") ? "المشاهدة لاحقاً" : "متابعة المشاهدة", 17, Color.WHITE);
+        heading.setTypeface(Typeface.DEFAULT_BOLD);
+        heading.setGravity(Gravity.RIGHT);
+        page.addView(heading, size(-1, -2, 20));
         grid();
     }
 
@@ -269,7 +312,7 @@ public class AccountActivity extends Activity {
             page.addView(text("لا توجد أفلام هنا بعد", 15, Color.GRAY), size(-1, -2, 40));
             return;
         }
-        int width = (getResources().getDisplayMetrics().widthPixels - dp(40)) / 3;
+        int width = (getResources().getDisplayMetrics().widthPixels - dp(32)) / 3;
         LinearLayout row = null;
         for (int i = 0; i < list.size(); i++) {
             if (i % 3 == 0) {
@@ -284,7 +327,7 @@ public class AccountActivity extends Activity {
             cell.setPadding(dp(3), 0, dp(3), 0);
             ImageView image = new ImageView(this);
             image.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            image.setBackground(round(DARK, 8));
+            image.setBackground(round(DARK, 14));
             image.setClipToOutline(true);
             PosterCache.load(this, String.valueOf(movie.get("poster")).replace("/original/", "/w342/"), image);
             cell.addView(image, new FrameLayout.LayoutParams(-1, width * 3 / 2));
@@ -353,7 +396,7 @@ public class AccountActivity extends Activity {
 
     // رأس الصفحة والشريط السفلي مثل باقي الأقسام
     private void shell() {
-        int back = light() ? Color.WHITE : Color.BLACK;
+        int back = light() ? Color.WHITE : Ui.BACK;
         getWindow().setStatusBarColor(back);
         getWindow().setNavigationBarColor(back);
         getWindow().getDecorView().setSystemUiVisibility(light() ? View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR : 0);
