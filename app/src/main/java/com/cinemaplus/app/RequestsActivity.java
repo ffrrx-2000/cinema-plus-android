@@ -94,17 +94,42 @@ public class RequestsActivity extends Activity {
         return found == null ? "" : found;
     }
 
-    private void heading(String title, Runnable back) {
+    private static final int SURFACE = 0xFF17171E;
+    private static final int LINE = 0x22FFFFFF;
+
+    private android.graphics.drawable.GradientDrawable panel(int color, int radius, int stroke) {
+        android.graphics.drawable.GradientDrawable shape = Ui.round(this, color, radius);
+        shape.setStroke(dp(1), stroke);
+        return shape;
+    }
+
+    private void heading(String title, String subtitle, Runnable back) {
         page.removeAllViews();
-        TextView view = Ui.bold(this, title + "  →", 22, Color.WHITE);
-        view.setGravity(Gravity.RIGHT);
-        view.setOnClickListener(v -> back.run());
-        page.addView(view, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        TextView arrow = Ui.bold(this, "→", 20, Color.WHITE);
+        arrow.setGravity(Gravity.CENTER);
+        arrow.setBackground(panel(SURFACE, 22, LINE));
+        arrow.setContentDescription("رجوع");
+        arrow.setOnClickListener(v -> back.run());
+        row.addView(arrow, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        LinearLayout texts = new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        texts.setPadding(0, 0, dp(14), 0);
+        TextView big = Ui.bold(this, title, 22, Color.WHITE);
+        big.setGravity(Gravity.RIGHT);
+        TextView small = Ui.text(this, subtitle, 12, 0xFF9A9AA8);
+        small.setGravity(Gravity.RIGHT);
+        texts.addView(big);
+        texts.addView(small);
+        row.addView(texts, new LinearLayout.LayoutParams(0, -2, 1));
+        add(row, -1, 0);
     }
 
     private void list() {
         form = false;
-        heading(admin ? "طلبات المستخدمين" : "طلباتي", this::finish);
+        heading(admin ? "طلبات المستخدمين" : "طلباتي",
+                loaded ? requests.size() + " طلب" : "جارٍ التحميل...", this::finish);
         if (requests.isEmpty()) {
             TextView empty = Ui.text(this, loaded ? "لا توجد طلبات بعد" : "جارٍ التحميل...", 14, Color.GRAY);
             empty.setGravity(Gravity.CENTER);
@@ -123,54 +148,64 @@ public class RequestsActivity extends Activity {
 
     private void card(DocumentSnapshot doc) {
         LinearLayout card = new LinearLayout(this);
-        card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setPadding(dp(10), dp(10), dp(10), dp(10));
-        card.setBackground(Ui.round(this, Ui.CARD, 18));
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(14), dp(14), dp(14), dp(14));
+        card.setBackground(panel(SURFACE, 22, LINE));
 
+        LinearLayout top = new LinearLayout(this);
+        top.setGravity(Gravity.CENTER_VERTICAL);
         ImageView image = new ImageView(this);
         image.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        image.setBackground(Ui.round(this, 0xFF2A2A34, 10));
+        image.setBackground(Ui.round(this, 0xFF2A2A34, 12));
         image.setClipToOutline(true);
         try {
             byte[] bytes = Base64.decode(value(doc, "picture"), Base64.DEFAULT);
             if (bytes.length > 0) image.setImageBitmap(BitmapFactory.decodeByteArray(bytes, 0, bytes.length));
         } catch (IllegalArgumentException ignored) {
         }
-        card.addView(image, new LinearLayout.LayoutParams(dp(56), dp(80)));
-
+        top.addView(image, new LinearLayout.LayoutParams(dp(60), dp(86)));
         LinearLayout info = new LinearLayout(this);
         info.setOrientation(LinearLayout.VERTICAL);
-        info.setPadding(0, 0, dp(12), 0);
-        TextView name = Ui.bold(this, value(doc, "name"), 15, Color.WHITE);
+        info.setPadding(0, 0, dp(14), 0);
+        TextView name = Ui.bold(this, value(doc, "name"), 17, Color.WHITE);
         name.setGravity(Gravity.RIGHT);
         info.addView(name);
-        String details = value(doc, "origin")
-                + (value(doc, "year").isEmpty() ? "" : " • " + value(doc, "year"));
-        TextView meta = Ui.text(this, details, 12, Color.GRAY);
+        TextView meta = Ui.text(this, value(doc, "origin")
+                + (value(doc, "year").isEmpty() ? "" : " • " + value(doc, "year")), 12, 0xFF9A9AA8);
         meta.setGravity(Gravity.RIGHT);
         info.addView(meta);
-        info.addView(badge(value(doc, "status")), new LinearLayout.LayoutParams(-2, -2));
-        card.addView(info, new LinearLayout.LayoutParams(0, -2, 1));
+        top.addView(info, new LinearLayout.LayoutParams(0, -2, 1));
+        card.addView(top);
+        card.addView(steps(value(doc, "status")), new LinearLayout.LayoutParams(-1, -2));
         if (admin) card.setOnClickListener(v -> manage(doc));
-        add(card, -1, 10);
+        add(card, -1, 14);
     }
 
-    // شعار الحالة: أيقونة ملونة مع وصف قصير
-    private View badge(String status) {
-        boolean done = "done".equals(status);
-        boolean working = "working".equals(status);
-        int color = done ? 0xFF2EAD5B : working ? 0xFF3D7BE0 : 0xFF8A4FD0;
-        LinearLayout badge = new LinearLayout(this);
-        badge.setGravity(Gravity.CENTER_VERTICAL);
-        badge.setPadding(dp(4), dp(4), dp(12), dp(4));
-        badge.setBackground(Ui.round(this, (color & 0x00FFFFFF) | 0x33000000, 16));
-        badge.addView(Icons.button(this, done ? Icons.CHECK : working ? Icons.CLOCK : Icons.SEND, color, 24),
-                new LinearLayout.LayoutParams(dp(24), dp(24)));
-        TextView label = Ui.bold(this, done ? "تمت الإضافة" : working ? "جارٍ العمل على الإضافة"
-                : "وصل طلبك إلى المطور", 11, Color.WHITE);
-        label.setPadding(0, 0, dp(8), 0);
-        badge.addView(label);
-        return badge;
+    // ثلاث مراحل بأيقونات: وصل الطلب ثم العمل ثم الإضافة
+    private View steps(String status) {
+        int reached = "done".equals(status) ? 2 : "working".equals(status) ? 1 : 0;
+        int color = reached == 2 ? 0xFF2EAD5B : reached == 1 ? 0xFF3D7BE0 : 0xFFE50914;
+        String[] names = {"وصل للمطور", "جارٍ العمل", "تمت الإضافة"};
+        int[] icons = {Icons.SEND, Icons.CLOCK, Icons.CHECK};
+        LinearLayout row = new LinearLayout(this);
+        row.setPadding(0, dp(14), 0, 0);
+        for (int i = 0; i < 3; i++) {
+            LinearLayout step = new LinearLayout(this);
+            step.setOrientation(LinearLayout.VERTICAL);
+            step.setGravity(Gravity.CENTER_HORIZONTAL);
+            View bar = new View(this);
+            bar.setBackground(Ui.round(this, i <= reached ? color : 0xFF2C2C36, 2));
+            LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, dp(4));
+            bp.setMargins(dp(3), 0, dp(3), dp(8));
+            step.addView(bar, bp);
+            step.addView(Icons.button(this, icons[i], i <= reached ? color : 0xFF2C2C36, 30),
+                    new LinearLayout.LayoutParams(dp(30), dp(30)));
+            TextView label = Ui.text(this, names[i], 11, i <= reached ? Color.WHITE : 0xFF6E6E7A);
+            label.setGravity(Gravity.CENTER);
+            step.addView(label);
+            row.addView(step, new LinearLayout.LayoutParams(0, -2, 1));
+        }
+        return row;
     }
 
     private void manage(DocumentSnapshot doc) {
@@ -190,42 +225,74 @@ public class RequestsActivity extends Activity {
     private void form() {
         form = true;
         picture = "";
-        heading("طلب فيلم", this::list);
-        EditText name = field("اسم الفيلم", 1, 80);
-        add(label("نوع الفيلم"), -1, 14);
-        Spinner origin = new Spinner(this);
-        ArrayAdapter<String> adapter = new ArrayAdapter<>(this,
-                android.R.layout.simple_spinner_dropdown_item, ORIGINS);
-        origin.setAdapter(adapter);
-        origin.setBackground(Ui.round(this, 0xFFDDDDE2, 14));
-        origin.setPopupBackgroundResource(android.R.color.white);
-        add(origin, -1, 6);
-        EditText year = field("سنة الفيلم (اختياري)", 1, 4);
-        year.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-        EditText notes = field("ملاحظات أخرى عن الفيلم (اختياري)", 4, 500);
+        heading("طلب فيلم جديد", "أخبرنا بما تريد مشاهدته وسنعمل على إضافته", this::list);
 
-        TextView choose = Ui.text(this, "＋ إضافة صورة الفيلم (اختياري)", 14, Color.LTGRAY);
-        choose.setGravity(Gravity.CENTER);
-        choose.setPadding(0, dp(14), 0, dp(14));
-        choose.setBackground(Ui.round(this, Ui.CARD, 14));
-        choose.setOnClickListener(v -> startActivityForResult(
-                new Intent(Intent.ACTION_GET_CONTENT).setType("image/*"), 9));
-        add(choose, -1, 12);
+        section("اسم الفيلم");
+        EditText name = field("مثال: Interstellar", 1, 80);
+
+        section("بلد المنشأ");
+        String[] chosen = {ORIGINS[0]};
+        List<TextView> chips = new ArrayList<>();
+        LinearLayout row = null;
+        for (int i = 0; i < ORIGINS.length; i++) {
+            if (i % 4 == 0) {
+                row = new LinearLayout(this);
+                add(row, -1, i == 0 ? 0 : 8);
+            }
+            String origin = ORIGINS[i];
+            TextView chip = Ui.bold(this, origin, 13, Color.WHITE);
+            chip.setGravity(Gravity.CENTER);
+            chip.setOnClickListener(v -> {
+                chosen[0] = origin;
+                for (TextView other : chips) paint(other, other == v);
+            });
+            paint(chip, i == 0);
+            chips.add(chip);
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(42), 1);
+            p.setMargins(dp(4), 0, dp(4), 0);
+            row.addView(chip, p);
+        }
+
+        section("سنة الإنتاج (اختياري)");
+        EditText year = field("مثال: 2014", 1, 4);
+        year.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        section("ملاحظات (اختياري)");
+        EditText notes = field("أسماء الممثلين، الجزء، مترجم أو مدبلج...", 3, 500);
+
+        section("صورة الفيلم (اختياري)");
+        LinearLayout upload = new LinearLayout(this);
+        upload.setOrientation(LinearLayout.VERTICAL);
+        upload.setGravity(Gravity.CENTER);
+        upload.setPadding(dp(12), dp(16), dp(12), dp(16));
+        android.graphics.drawable.GradientDrawable dashed = Ui.round(this, SURFACE, 18);
+        dashed.setStroke(dp(1), 0x66E50914, dp(7), dp(5));
+        upload.setBackground(dashed);
         preview = new ImageView(this);
         preview.setAdjustViewBounds(true);
         preview.setVisibility(View.GONE);
-        add(preview, -1, 8);
-        preview.getLayoutParams().height = dp(170);
+        upload.addView(preview, new LinearLayout.LayoutParams(-2, dp(160)));
+        TextView pick = Ui.bold(this, "＋  اختر صورة من الهاتف", 13, 0xFFFF5A63);
+        pick.setGravity(Gravity.CENTER);
+        pick.setPadding(0, dp(6), 0, dp(6));
+        upload.addView(pick);
+        upload.setOnClickListener(v -> startActivityForResult(
+                new Intent(Intent.ACTION_GET_CONTENT).setType("image/*"), 9));
+        add(upload, -1, 0);
 
         TextView send = Ui.bold(this, "إرسال الطلب", 16, Color.WHITE);
         send.setGravity(Gravity.CENTER);
-        send.setPadding(0, dp(14), 0, dp(14));
-        send.setBackground(Ui.round(this, Ui.RED, 26));
-        add(send, -1, 22);
+        send.setPadding(0, dp(15), 0, dp(15));
+        android.graphics.drawable.GradientDrawable red = new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.RIGHT_LEFT,
+                new int[]{0xFFFF3440, 0xFFB00610});
+        red.setCornerRadius(dp(18));
+        send.setBackground(red);
+        add(send, -1, 24);
         send.setOnClickListener(v -> {
             String title = name.getText().toString().trim();
             if (title.isEmpty()) {
                 name.setError("اكتب اسم الفيلم");
+                name.requestFocus();
                 return;
             }
             if (!Ui.online(this)) {
@@ -238,7 +305,7 @@ public class RequestsActivity extends Activity {
             request.put("uid", user.getUid());
             request.put("email", user.getEmail() == null ? "" : user.getEmail());
             request.put("name", title);
-            request.put("origin", origin.getSelectedItem().toString());
+            request.put("origin", chosen[0]);
             request.put("year", year.getText().toString().trim());
             request.put("notes", notes.getText().toString().trim());
             request.put("picture", picture);
@@ -257,25 +324,33 @@ public class RequestsActivity extends Activity {
         });
     }
 
-    private TextView label(String text) {
-        TextView view = Ui.text(this, text, 13, Color.GRAY);
+    private void paint(TextView chip, boolean on) {
+        chip.setBackground(panel(on ? Ui.RED : SURFACE, 14, on ? Ui.RED : LINE));
+        chip.setTextColor(on ? Color.WHITE : 0xFFB8B8C4);
+    }
+
+    private void section(String text) {
+        TextView view = Ui.bold(this, text, 13, 0xFFD8D8E0);
         view.setGravity(Gravity.RIGHT);
-        return view;
+        add(view, -1, 20);
+        view.setPadding(dp(4), 0, dp(4), dp(8));
     }
 
     private EditText field(String hint, int lines, int max) {
         EditText input = new EditText(this);
         input.setHint(hint);
-        input.setHintTextColor(Color.GRAY);
+        input.setHintTextColor(0xFF6E6E7A);
         input.setTextColor(Color.WHITE);
         input.setTextSize(15);
         input.setGravity(Gravity.RIGHT | Gravity.TOP);
         if (lines == 1) input.setSingleLine(true);
         else input.setMinLines(lines);
         input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(max)});
-        input.setPadding(dp(16), dp(13), dp(16), dp(13));
-        input.setBackground(Ui.round(this, Ui.CARD, 14));
-        add(input, -1, 12);
+        input.setPadding(dp(16), dp(14), dp(16), dp(14));
+        input.setBackground(panel(SURFACE, 16, LINE));
+        input.setOnFocusChangeListener((v, focused) ->
+                v.setBackground(panel(SURFACE, 16, focused ? Ui.RED : LINE)));
+        add(input, -1, 0);
         return input;
     }
 
