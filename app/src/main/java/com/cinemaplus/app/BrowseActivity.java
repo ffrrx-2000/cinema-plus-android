@@ -106,9 +106,6 @@ public class BrowseActivity extends Activity {
                 LinearLayout meta = (LinearLayout) box.getChildAt(2);
                 ((TextView) meta.getChildAt(0)).setText(item.year);
                 TextView year = (TextView) meta.getChildAt(0);
-                if (section != null && section.startsWith("سلسلة")) {
-                    ((TextView) meta.getChildAt(1)).setText("#" + (i + 1));
-                }
                 Cards.info(BrowseActivity.this, item.id, item.series, name, year);
                 ((TextView) meta.getChildAt(1)).setText(item.rating.isEmpty() ? "" : "★ " + item.rating);
                 return box;
