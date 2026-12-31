@@ -240,6 +240,11 @@ public class MovieDetailsActivity extends Activity {
             else toast("لا يوجد إعلان");
         }), weight());
         page.addView(actions, margins(-1, -2, 18));
+        TextView toList = text("＋ أضف إلى قائمتي", 14, Color.WHITE);
+        toList.setGravity(Gravity.CENTER);
+        toList.setPadding(0, dp(10), 0, dp(10));
+        toList.setOnClickListener(v -> Lists.add(this, id, title, poster, mux, false));
+        page.addView(toList, margins(-1, -2, 4));
         if (cloud() != null) {
             cloud().get().addOnSuccessListener(saved -> {
                 if (saved.contains("favorites." + id)) heart.fill(RED);
