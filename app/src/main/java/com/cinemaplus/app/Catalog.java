@@ -181,34 +181,65 @@ final class Catalog {
         return list;
     }
 
-    List<Item> boxOffice(int year) {
-        Map<String, Item> mine = new HashMap<>();
+    // عمل من TMDB: من مكتبتك إن وجد، وإلا بطاقة "قريباً"
+    private Item external(org.json.JSONObject found, boolean series) {
+        String id = found.optString("id");
         for (Item item : all) {
-            if (!item.series) mine.put(item.id, item);
+            if (item.series == series && item.id.equals(id)) return item;
         }
+        Item item = new Item();
+        item.id = id;
+        item.series = series;
+        item.soon = true;
+        item.title = found.optString(series ? "name" : "title");
+        item.poster = "https://image.tmdb.org/t/p/w500" + found.optString("poster_path");
+        String date = found.optString(series ? "first_air_date" : "release_date");
+        item.year = date.length() >= 4 ? date.substring(0, 4) : "";
+        item.words = normalize(item.title);
+        return item;
+    }
+
+    private org.json.JSONArray results(String path, int page) throws Exception {
+        return new org.json.JSONObject(fetch("https://api.themoviedb.org/3/" + path
+                + (path.contains("?") ? "&" : "?") + "api_key=" + KEY + "&page=" + page))
+                .getJSONArray("results");
+    }
+
+    List<Item> boxOffice() {
         List<Item> list = new ArrayList<>();
         try {
-            org.json.JSONArray results = new org.json.JSONObject(fetch(
-                    "https://api.themoviedb.org/3/discover/movie?sort_by=revenue.desc&language=ar&api_key=" + KEY
-                            + (year > 0 ? "&primary_release_year=" + year : ""))).getJSONArray("results");
-            for (int i = 0; i < results.length(); i++) {
-                org.json.JSONObject found = results.getJSONObject(i);
-                Item item = mine.get(found.optString("id"));
-                if (item == null) {
-                    item = new Item();
-                    item.id = found.optString("id");
-                    item.title = found.optString("title");
-                    item.poster = "https://image.tmdb.org/t/p/w500" + found.optString("poster_path");
-                    item.soon = true;
-                    String date = found.optString("release_date");
-                    item.year = date.length() >= 4 ? date.substring(0, 4) : "";
-                    item.words = normalize(item.title);
-                }
-                list.add(item);
+            org.json.JSONArray found = results("discover/movie?sort_by=revenue.desc", 1);
+            for (int i = 0; i < found.length(); i++) list.add(external(found.getJSONObject(i), false));
+        } catch (Exception ignored) {
+        }
+        return list;
+    }
+
+    // أفلام Marvel Studios بترتيب صدورها
+    List<Item> marvel() {
+        List<Item> list = new ArrayList<>();
+        String today = new java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
+        try {
+            for (int page = 1; page <= 3; page++) {
+                org.json.JSONArray found = results("discover/movie?with_companies=420&without_genres=99"
+                        + "&with_runtime.gte=70&vote_count.gte=200&sort_by=primary_release_date.asc"
+                        + "&primary_release_date.lte=" + today, page);
+                for (int i = 0; i < found.length(); i++) list.add(external(found.getJSONObject(i), false));
+                if (found.length() < 20) break;
             }
         } catch (Exception ignored) {
         }
         return list;
+    }
+
+    // تتغير كل يوم، وتبقى ثابتة خلال اليوم نفسه
+    List<Item> daily() {
+        List<Item> list = new ArrayList<>();
+        for (Item item : all) if (!item.soon) list.add(item);
+        java.util.Calendar day = java.util.Calendar.getInstance();
+        Collections.shuffle(list, new Random(day.get(java.util.Calendar.YEAR) * 1000L
+                + day.get(java.util.Calendar.DAY_OF_YEAR)));
+        return new ArrayList<>(list.subList(0, Math.min(20, list.size())));
     }
 
     // ترتيب TMDB، ونأخذ منه فقط ما هو متوفر عندك حتى يكتمل العدد
@@ -234,21 +265,16 @@ final class Catalog {
         return list;
     }
 
-    // ترتيب أفلامك حسب رواجها هذا الأسبوع في TMDB
+    // أفضل 10 هذا الأسبوع كما هي في TMDB، وغير المتوفر "قريباً"
     List<Item> top() {
         List<Item> top = new ArrayList<>();
         try {
-            for (int page = 1; page <= 5 && top.size() < 10; page++) {
-                org.json.JSONArray results = new org.json.JSONObject(fetch(
-                        "https://api.themoviedb.org/3/trending/all/week?api_key=" + KEY + "&page=" + page))
-                        .getJSONArray("results");
-                for (int i = 0; i < results.length() && top.size() < 10; i++) {
-                    org.json.JSONObject found = results.getJSONObject(i);
-                    boolean series = "tv".equals(found.optString("media_type"));
-                    for (Item item : all) {
-                        if (!item.soon && item.series == series && item.id.equals(found.optString("id"))
-                                && !top.contains(item)) top.add(item);
-                    }
+            org.json.JSONArray found = results("trending/all/week", 1);
+            for (int i = 0; i < found.length() && top.size() < 10; i++) {
+                org.json.JSONObject item = found.getJSONObject(i);
+                String type = item.optString("media_type");
+                if (type.equals("movie") || type.equals("tv")) {
+                    top.add(external(item, type.equals("tv")));
                 }
             }
         } catch (Exception ignored) {
