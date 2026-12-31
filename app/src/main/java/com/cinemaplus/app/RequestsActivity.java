@@ -137,7 +137,7 @@ public class RequestsActivity extends Activity {
         }
         for (DocumentSnapshot doc : requests) card(doc);
         if (!admin) {
-            TextView fresh = Ui.bold(this, "+  اطلب فيلم جديد", 14, Color.WHITE);
+            TextView fresh = Ui.bold(this, "+  طلب جديد", 14, Color.WHITE);
             fresh.setPadding(dp(24), dp(11), dp(24), dp(11));
             fresh.setBackground(Ui.round(this, Ui.RED, 24));
             fresh.setOnClickListener(v -> form());
@@ -170,7 +170,8 @@ public class RequestsActivity extends Activity {
         TextView name = Ui.bold(this, value(doc, "name"), 17, Color.WHITE);
         name.setGravity(Gravity.RIGHT);
         info.addView(name);
-        TextView meta = Ui.text(this, value(doc, "origin")
+        TextView meta = Ui.text(this, (value(doc, "type").isEmpty() ? "" : value(doc, "type") + " • ")
+                + value(doc, "origin")
                 + (value(doc, "year").isEmpty() ? "" : " • " + value(doc, "year")), 12, 0xFF9A9AA8);
         meta.setGravity(Gravity.RIGHT);
         info.addView(meta);
@@ -225,9 +226,28 @@ public class RequestsActivity extends Activity {
     private void form() {
         form = true;
         picture = "";
-        heading("طلب فيلم جديد", "أخبرنا بما تريد مشاهدته وسنعمل على إضافته", this::list);
+        heading("طلب جديد", "أخبرنا بما تريد مشاهدته وسنعمل على إضافته", this::list);
 
-        section("اسم الفيلم");
+        section("ماذا تطلب؟");
+        String[] kind = {"فيلم"};
+        LinearLayout kinds = new LinearLayout(this);
+        List<TextView> types = new ArrayList<>();
+        for (String type : new String[]{"فيلم", "مسلسل"}) {
+            TextView chip = Ui.bold(this, type, 14, Color.WHITE);
+            chip.setGravity(Gravity.CENTER);
+            chip.setOnClickListener(v -> {
+                kind[0] = type;
+                for (TextView other : types) paint(other, other == v);
+            });
+            paint(chip, types.isEmpty());
+            types.add(chip);
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(44), 1);
+            p.setMargins(dp(4), 0, dp(4), 0);
+            kinds.addView(chip, p);
+        }
+        add(kinds, -1, 0);
+
+        section("الاسم");
         EditText name = field("مثال: Interstellar", 1, 80);
 
         section("بلد المنشأ");
@@ -306,6 +326,7 @@ public class RequestsActivity extends Activity {
             request.put("email", user.getEmail() == null ? "" : user.getEmail());
             request.put("name", title);
             request.put("origin", chosen[0]);
+            request.put("type", kind[0]);
             request.put("year", year.getText().toString().trim());
             request.put("notes", notes.getText().toString().trim());
             request.put("picture", picture);
