@@ -24,7 +24,7 @@ public class PhoneHomeActivity extends Activity {
     private Catalog catalog;
     private Carousel carousel;
     private View splash, dot;
-    private LinearLayout cashBox;
+    private LinearLayout cashBox, revenueBox;
     private int resumeRequest;
 
     @Override
@@ -109,8 +109,8 @@ public class PhoneHomeActivity extends Activity {
                     show(loaded, top);
                     showTop(top);
                 });
-                addCash(loaded, "أعلى الإيرادات العالمية", loaded.boxOffice(), false);
-                addCash(loaded, "سلسلة أفلام مارفل", loaded.marvel(), true);
+                addCash(loaded, null, "أعلى الإيرادات في تاريخ السينما", loaded.boxOffice());
+                addCash(loaded, null, "سلسلة أفلام المنتقمون", loaded.avengers());
                 tmdbRows(loaded);
             } catch (Exception e) {
                 runOnUiThread(this::failed);
@@ -164,6 +164,7 @@ public class PhoneHomeActivity extends Activity {
         row(page, "أضيف حديثاً", newest);
         topBox = box();
         cashBox = null;
+        revenueBox = null;
         // أقسام موقعك، مع التعديلات المطلوبة
         for (Map.Entry<String, List<Catalog.Item>> entry
                 : new ArrayList<>(catalog.sections.entrySet())) {
@@ -180,8 +181,11 @@ public class PhoneHomeActivity extends Activity {
             } else {
                 row(page, name, entry.getValue());
             }
+            // أعلى الإيرادات أسفل قسم المسلسلات
+            if (name.contains("مسلسل") && revenueBox == null) revenueBox = box();
         }
         if (cashBox == null) cashBox = box();
+        if (revenueBox == null) revenueBox = box();
         continueWatching();
     }
 
@@ -303,18 +307,20 @@ public class PhoneHomeActivity extends Activity {
         }
     }
 
-    private void addCash(Catalog loaded, String heading, List<Catalog.Item> items, boolean numbered) {
+    private void addCash(Catalog loaded, LinearLayout target, String heading, List<Catalog.Item> items) {
         if (items.size() < 5) return;
         runOnUiThread(() -> {
             if (isDestroyed() || catalog != loaded) return;
             loaded.sections.put(heading, items);
-            mosaic(heading, items, numbered);
+            LinearLayout box = target != null ? target
+                    : heading.startsWith("سلسلة") ? cashBox : revenueBox;
+            mosaic(box, heading, items);
         });
     }
 
     // القالب ق: ملصق كبير وبجانبه أربعة
-    private void mosaic(String heading, List<Catalog.Item> items, boolean numbered) {
-        LinearLayout section = section(cashBox, heading, true);
+    private void mosaic(LinearLayout target, String heading, List<Catalog.Item> items) {
+        LinearLayout section = section(target, heading, true);
         section.setBackground(Cards.soft(this));
         LinearLayout row = new LinearLayout(this);
         row.setPadding(dp(8), 0, dp(8), 0);
@@ -322,30 +328,23 @@ public class PhoneHomeActivity extends Activity {
         int inner = getResources().getDisplayMetrics().widthPixels - dp(40);
         int big = inner * 46 / 100;
         int small = (inner - big - dp(6)) / 2;
-        row.addView(cashCard(items.get(0), big, big * 3 / 2, numbered ? 1 : 0));
+        row.addView(cashCard(items.get(0), big, big * 3 / 2));
         LinearLayout grid = new LinearLayout(this);
         grid.setOrientation(LinearLayout.VERTICAL);
         grid.setPadding(dp(6), 0, 0, 0);
         for (int r = 0; r < 2; r++) {
             LinearLayout line = new LinearLayout(this);
             for (int c = 0; c < 2; c++) {
-                line.addView(cashCard(items.get(1 + r * 2 + c), small, big * 3 / 4 - dp(18),
-                        numbered ? 2 + r * 2 + c : 0));
+                line.addView(cashCard(items.get(1 + r * 2 + c), small, big * 3 / 4 - dp(18)));
             }
             grid.addView(line);
         }
         row.addView(grid);
     }
 
-    private View cashCard(Catalog.Item item, int width, int height, int order) {
+    private View cashCard(Catalog.Item item, int width, int height) {
         LinearLayout card = Cards.card(this, item, width, height, v -> BrowseActivity.open(this, item));
-        if (order > 0) {
-            TextView number = Ui.bold(this, String.valueOf(order), 14, Color.WHITE);
-            number.setPadding(dp(9), dp(2), dp(9), dp(2));
-            number.setBackground(Ui.round(this, Ui.RED, 10));
-            ((FrameLayout) card.getChildAt(0)).addView(number,
-                    new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.RIGHT));
-        }
+        ((Cards.Skew) card.getChildAt(0)).slant = true;
         return card;
     }
 
