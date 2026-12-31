@@ -59,6 +59,15 @@ final class Ui {
         android.widget.ImageView logo = new android.widget.ImageView(a);
         logo.setImageResource(R.drawable.cinema_logo);
         splash.addView(logo, new android.widget.FrameLayout.LayoutParams(width, width, Gravity.CENTER));
+        // دمج أطراف الصورة مع الخلفية
+        int clear = back & 0x00FFFFFF;
+        GradientDrawable fade = new GradientDrawable();
+        fade.setGradientType(GradientDrawable.RADIAL_GRADIENT);
+        fade.setGradientRadius(width / 2f);
+        fade.setColors(new int[]{clear, clear, clear, back});
+        View edges = new View(a);
+        edges.setBackground(fade);
+        splash.addView(edges, new android.widget.FrameLayout.LayoutParams(width, width, Gravity.CENTER));
         android.widget.ProgressBar spinner = new android.widget.ProgressBar(a);
         spinner.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(RED));
         android.widget.FrameLayout.LayoutParams p = new android.widget.FrameLayout.LayoutParams(
