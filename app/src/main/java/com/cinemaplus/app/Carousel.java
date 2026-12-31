@@ -139,7 +139,8 @@ final class Carousel extends FrameLayout {
         Catalog.Item item = items.get(index);
         PosterCache.load(activity, item.poster.replaceAll("/t/p/[^/]+/", "/t/p/w92/"), backdrop);
         String[] known = details.get(item);
-        title.setText(known != null ? known[0] : item.title);
+        title.setText(item.title);
+        Cards.info(activity, item.id, item.series, title, new TextView(activity));
         meta.setText(known != null ? known[1] : item.series ? "مسلسل" : "فيلم");
         if (known == null) load(item);
         handler.postDelayed(next, 3000);
@@ -160,7 +161,6 @@ final class Carousel extends FrameLayout {
                 activity.runOnUiThread(() -> {
                     details.put(item, found);
                     if (items.get(index) != item) return;
-                    title.setText(found[0]);
                     meta.setText(found[1]);
                 });
             } catch (Exception ignored) {
