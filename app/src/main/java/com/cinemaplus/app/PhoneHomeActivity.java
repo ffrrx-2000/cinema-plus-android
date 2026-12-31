@@ -12,6 +12,7 @@ import android.view.View;
 import android.widget.*;
 
 import com.google.firebase.firestore.DocumentReference;
+import com.google.firebase.firestore.FirebaseFirestore;
 
 import org.json.JSONObject;
 
@@ -22,6 +23,8 @@ public class PhoneHomeActivity extends Activity {
     private LinearLayout page, resumeBox, topBox;
     private Catalog catalog;
     private Carousel carousel;
+    private View splash, dot;
+    private LinearLayout cashBox;
     private int resumeRequest;
 
     @Override
@@ -60,12 +63,28 @@ public class PhoneHomeActivity extends Activity {
         search.setPadding(dp(8), dp(8), dp(8), dp(8));
         search.setOnClickListener(v -> startActivity(new Intent(this, BrowseActivity.class)));
         header.addView(search, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        FrameLayout bell = new FrameLayout(this);
+        ImageView icon = new ImageView(this);
+        icon.setImageDrawable(new Icons(Icons.BELL, Color.WHITE));
+        bell.addView(icon, new FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER));
+        dot = new View(this);
+        dot.setBackground(Ui.round(this, Ui.RED, 5));
+        dot.setVisibility(View.GONE);
+        bell.addView(dot, new FrameLayout.LayoutParams(dp(10), dp(10), Gravity.TOP | Gravity.RIGHT));
+        bell.setContentDescription("الإشعارات");
+        bell.setOnClickListener(v -> startActivity(new Intent(this, NotificationsActivity.class)));
+        header.addView(bell, new LinearLayout.LayoutParams(dp(44), dp(44)));
         body.addView(header, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
 
         root.addView(body, new LinearLayout.LayoutParams(-1, 0, 1));
         root.addView(Ui.nav(this, Ui.HOME, false));
         Ui.insets(root, header);
-        setContentView(root);
+        FrameLayout screen = new FrameLayout(this);
+        screen.addView(root, new FrameLayout.LayoutParams(-1, -1));
+        splash = Ui.splash(this);
+        if (splash != null) screen.addView(splash, new FrameLayout.LayoutParams(-1, -1));
+        setContentView(screen);
+        UpdateHelper.check(this);
 
         NewMoviesJob.schedule(this);
         RequestsJob.schedule(this);
@@ -85,9 +104,14 @@ public class PhoneHomeActivity extends Activity {
         new Thread(() -> {
             try {
                 Catalog loaded = Catalog.load();
-                runOnUiThread(() -> show(loaded));
                 List<Catalog.Item> top = loaded.top();
-                runOnUiThread(() -> showTop(top));
+                runOnUiThread(() -> {
+                    show(loaded, top);
+                    showTop(top);
+                });
+                int year = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR);
+                addCash(loaded, "أعلى الإيرادات " + year, loaded.boxOffice(year));
+                addCash(loaded, "أعلى الإيرادات في تاريخ السينما", loaded.boxOffice(0));
                 tmdbRows(loaded);
             } catch (Exception e) {
                 runOnUiThread(this::failed);
@@ -97,6 +121,7 @@ public class PhoneHomeActivity extends Activity {
 
     private void failed() {
         if (isDestroyed()) return;
+        hideSplash();
         page.removeAllViews();
         TextView retry = Ui.text(this, "لا يوجد اتصال. اضغط للمحاولة مرة أخرى", 16, Color.WHITE);
         retry.setGravity(Gravity.CENTER);
@@ -109,21 +134,30 @@ public class PhoneHomeActivity extends Activity {
         }
     }
 
-    private void show(Catalog loaded) {
+    private void hideSplash() {
+        if (splash != null) splash.setVisibility(View.GONE);
+        splash = null;
+    }
+
+    private void show(Catalog loaded, List<Catalog.Item> top) {
         if (isDestroyed()) return;
+        hideSplash();
         catalog = loaded;
         page.removeAllViews();
         page.setPadding(0, 0, 0, dp(20));
         List<Catalog.Item> newest = catalog.newest();
         List<Catalog.Item> playable = catalog.playable();
         carousel = null;
-        if (!playable.isEmpty()) {
-            carousel = new Carousel(this, playable.subList(0, Math.min(8, playable.size())),
+        // السلايدر من أفضل 10، وأحدث الإضافات تبقى في قسمها
+        List<Catalog.Item> featured = top.isEmpty() ? playable : top;
+        if (!featured.isEmpty()) {
+            carousel = new Carousel(this, featured.subList(0, Math.min(10, featured.size())),
                     item -> BrowseActivity.open(this, item));
             page.addView(carousel, new LinearLayout.LayoutParams(-1, carousel.height()));
         }
         resumeBox = box();
         topBox = box();
+        cashBox = box();
         row(page, "أضيف حديثاً", newest);
         // أقسام موقعك كما هي
         for (Map.Entry<String, List<Catalog.Item>> entry : catalog.sections.entrySet()) {
@@ -160,7 +194,15 @@ public class PhoneHomeActivity extends Activity {
         return line(parent, heading, false);
     }
 
-    private LinearLayout line(LinearLayout parent, String heading, boolean all) {
+    private LinearLayout section(LinearLayout parent, String heading, boolean all) {
+        LinearLayout section = new LinearLayout(this);
+        section.setOrientation(LinearLayout.VERTICAL);
+        section.setBackground(Cards.soft(this));
+        section.setPadding(0, 0, 0, dp(10));
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, -2);
+        sp.setMargins(dp(8), dp(12), dp(8), 0);
+        parent.addView(section, sp);
+
         LinearLayout head = new LinearLayout(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
         head.setPadding(dp(16), dp(14), dp(16), dp(4));
@@ -174,13 +216,18 @@ public class PhoneHomeActivity extends Activity {
                     new Intent(this, BrowseActivity.class).putExtra("section", heading)));
             head.addView(view);
         }
-        parent.addView(head);
+        section.addView(head);
+        return section;
+    }
+
+    private LinearLayout line(LinearLayout parent, String heading, boolean all) {
+        LinearLayout section = section(parent, heading, all);
         HorizontalScrollView scroll = new HorizontalScrollView(this);
         scroll.setHorizontalScrollBarEnabled(false);
         LinearLayout line = new LinearLayout(this);
         line.setPadding(dp(12), 0, dp(12), 0);
         scroll.addView(line);
-        parent.addView(scroll);
+        section.addView(scroll);
         return line;
     }
 
@@ -196,20 +243,17 @@ public class PhoneHomeActivity extends Activity {
         return box;
     }
 
-    private void add(LinearLayout line, View card) {
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(112), dp(166));
-        p.setMargins(dp(4), 0, dp(4), 0);
+    private void add(LinearLayout line, Catalog.Item item) {
+        LinearLayout card = Cards.card(this, item, dp(112), dp(166),
+                v -> BrowseActivity.open(this, item));
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2);
+        p.setMargins(dp(1), 0, dp(1), 0);
         line.addView(card, p);
     }
 
     private void row(LinearLayout parent, String heading, List<Catalog.Item> items) {
         LinearLayout line = line(parent, heading, true);
-        for (int i = 0; i < Math.min(20, items.size()); i++) {
-            Catalog.Item item = items.get(i);
-            FrameLayout card = poster(item.poster, v -> BrowseActivity.open(this, item));
-            if (item.soon) card.addView(BrowseActivity.soonBadge(this));
-            add(line, card);
-        }
+        for (int i = 0; i < Math.min(20, items.size()); i++) add(line, items.get(i));
     }
 
     // أفضل 10 بأرقام كبيرة
@@ -218,13 +262,50 @@ public class PhoneHomeActivity extends Activity {
         topBox.removeAllViews();
         LinearLayout line = line(topBox, "أفضل " + top.size() + " هذا الأسبوع");
         for (int i = 0; i < top.size(); i++) {
-            Catalog.Item item = top.get(i);
-            TextView number = Ui.bold(this, String.valueOf(i + 1), 68, Ui.RED);
+            TextView number = Ui.bold(this, String.valueOf(i + 1), 60, Ui.RED);
             number.setIncludeFontPadding(false);
-            line.addView(number, new LinearLayout.LayoutParams(-2, -2));
-            ((LinearLayout.LayoutParams) number.getLayoutParams()).gravity = Gravity.BOTTOM;
-            add(line, poster(item.poster, v -> BrowseActivity.open(this, item)));
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2);
+            p.gravity = Gravity.BOTTOM;
+            p.bottomMargin = dp(30);
+            line.addView(number, p);
+            add(line, top.get(i));
         }
+    }
+
+    private void addCash(Catalog loaded, String heading, List<Catalog.Item> items) {
+        if (items.size() < 5) return;
+        runOnUiThread(() -> {
+            if (isDestroyed() || catalog != loaded) return;
+            loaded.sections.put(heading, items);
+            mosaic(heading, items);
+        });
+    }
+
+    // القالب ق: ملصق كبير وبجانبه أربعة
+    private void mosaic(String heading, List<Catalog.Item> items) {
+        LinearLayout section = section(cashBox, heading, true);
+        LinearLayout row = new LinearLayout(this);
+        row.setPadding(dp(8), 0, dp(8), 0);
+        section.addView(row);
+        int inner = getResources().getDisplayMetrics().widthPixels - dp(40);
+        int big = inner * 46 / 100;
+        int small = (inner - big - dp(6)) / 2;
+        row.addView(cashCard(items.get(0), big, big * 3 / 2));
+        LinearLayout grid = new LinearLayout(this);
+        grid.setOrientation(LinearLayout.VERTICAL);
+        grid.setPadding(dp(6), 0, 0, 0);
+        for (int r = 0; r < 2; r++) {
+            LinearLayout line = new LinearLayout(this);
+            for (int c = 0; c < 2; c++) {
+                line.addView(cashCard(items.get(1 + r * 2 + c), small, big * 3 / 4 - dp(18)));
+            }
+            grid.addView(line);
+        }
+        row.addView(grid);
+    }
+
+    private View cashCard(Catalog.Item item, int width, int height) {
+        return Cards.card(this, item, width, height, v -> BrowseActivity.open(this, item));
     }
 
     // متابعة المشاهدة من الحساب
@@ -307,9 +388,11 @@ public class PhoneHomeActivity extends Activity {
                         + "?api_key=" + Catalog.KEY));
                 String path = data.optString("backdrop_path");
                 long total = data.optInt("runtime") * 60L;
+                String date = data.optString("release_date");
                 runOnUiThread(() -> {
                     if (isDestroyed()) return;
                     if (seconds > 0 && total > seconds) left.setText(remaining(total - seconds));
+                    if (date.length() >= 4) left.setText(left.getText() + " • " + date.substring(0, 4));
                     if (path.startsWith("/")) {
                         PosterCache.load(this, "https://image.tmdb.org/t/p/w500" + path, image);
                     }
@@ -336,6 +419,13 @@ public class PhoneHomeActivity extends Activity {
         // فحص فوري عند فتح التطبيق
         android.content.Context app = getApplicationContext();
         new Thread(() -> RequestsJob.check(app)).start();
+        FirebaseFirestore.getInstance().collection("news")
+                .orderBy("at", com.google.firebase.firestore.Query.Direction.DESCENDING).limit(1).get()
+                .addOnSuccessListener(result -> {
+                    long seen = getSharedPreferences("news", MODE_PRIVATE).getLong("seen", 0);
+                    Long at = result.isEmpty() ? null : result.getDocuments().get(0).getLong("at");
+                    if (dot != null) dot.setVisibility(at != null && at > seen ? View.VISIBLE : View.GONE);
+                });
         if (carousel != null) {
             carousel.start();
             continueWatching();
