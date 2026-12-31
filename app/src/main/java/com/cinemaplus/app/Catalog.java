@@ -181,6 +181,36 @@ final class Catalog {
         return list;
     }
 
+    List<Item> boxOffice(int year) {
+        Map<String, Item> mine = new HashMap<>();
+        for (Item item : all) {
+            if (!item.series) mine.put(item.id, item);
+        }
+        List<Item> list = new ArrayList<>();
+        try {
+            org.json.JSONArray results = new org.json.JSONObject(fetch(
+                    "https://api.themoviedb.org/3/discover/movie?sort_by=revenue.desc&language=ar&api_key=" + KEY
+                            + (year > 0 ? "&primary_release_year=" + year : ""))).getJSONArray("results");
+            for (int i = 0; i < results.length(); i++) {
+                org.json.JSONObject found = results.getJSONObject(i);
+                Item item = mine.get(found.optString("id"));
+                if (item == null) {
+                    item = new Item();
+                    item.id = found.optString("id");
+                    item.title = found.optString("title");
+                    item.poster = "https://image.tmdb.org/t/p/w500" + found.optString("poster_path");
+                    item.soon = true;
+                    String date = found.optString("release_date");
+                    item.year = date.length() >= 4 ? date.substring(0, 4) : "";
+                    item.words = normalize(item.title);
+                }
+                list.add(item);
+            }
+        } catch (Exception ignored) {
+        }
+        return list;
+    }
+
     // ترتيب TMDB، ونأخذ منه فقط ما هو متوفر عندك حتى يكتمل العدد
     List<Item> ranked(String path, boolean series, int wanted) {
         Map<String, Item> mine = new HashMap<>();
