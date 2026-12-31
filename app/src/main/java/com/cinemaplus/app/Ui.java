@@ -45,6 +45,29 @@ final class Ui {
         return shape;
     }
 
+    private static boolean splashed;
+
+    // شاشة البداية بالشعار، مرة واحدة عند تشغيل التطبيق
+    static View splash(Activity a) {
+        if (splashed) return null;
+        splashed = true;
+        int back = Color.rgb(20, 23, 54);
+        android.widget.FrameLayout splash = new android.widget.FrameLayout(a);
+        splash.setBackgroundColor(back);
+        splash.setClickable(true);
+        int width = a.getResources().getDisplayMetrics().widthPixels;
+        android.widget.ImageView logo = new android.widget.ImageView(a);
+        logo.setImageResource(R.drawable.cinema_logo);
+        splash.addView(logo, new android.widget.FrameLayout.LayoutParams(width, width, Gravity.CENTER));
+        android.widget.ProgressBar spinner = new android.widget.ProgressBar(a);
+        spinner.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(RED));
+        android.widget.FrameLayout.LayoutParams p = new android.widget.FrameLayout.LayoutParams(
+                dp(a, 42), dp(a, 42), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        p.bottomMargin = dp(a, 90);
+        splash.addView(spinner, p);
+        return splash;
+    }
+
     static boolean online(android.content.Context context) {
         android.net.ConnectivityManager manager = (android.net.ConnectivityManager)
                 context.getSystemService(android.content.Context.CONNECTIVITY_SERVICE);
