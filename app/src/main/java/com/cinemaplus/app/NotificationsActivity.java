@@ -126,8 +126,9 @@ public class NotificationsActivity extends Activity {
         LinearLayout info = new LinearLayout(this);
         info.setOrientation(LinearLayout.VERTICAL);
         info.setPadding(0, 0, dp(12), 0);
-        info.addView(right(Ui.bold(this,
-                data.optString(item.series ? "name" : "title", item.title), 15, Color.WHITE)));
+        TextView name = right(Ui.bold(this, item.title, 15, Color.WHITE));
+        info.addView(name);
+        Cards.info(this, item.id, item.series, name, new TextView(this));
         String date = data.optString(item.series ? "first_air_date" : "release_date");
         info.addView(right(Ui.text(this, (date.length() >= 4 ? date.substring(0, 4) + " • " : "")
                 + String.format(Locale.US, "★ %.1f", data.optDouble("vote_average", 0)), 12, 0xFFFFCC00)));
