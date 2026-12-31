@@ -109,9 +109,8 @@ public class PhoneHomeActivity extends Activity {
                     show(loaded, top);
                     showTop(top);
                 });
-                int year = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR);
-                addCash(loaded, "أعلى الإيرادات " + year, loaded.boxOffice(year));
-                addCash(loaded, "أعلى الإيرادات في تاريخ السينما", loaded.boxOffice(0));
+                addCash(loaded, "أعلى الإيرادات العالمية", loaded.boxOffice(), false);
+                addCash(loaded, "سلسلة أفلام مارفل", loaded.marvel(), true);
                 tmdbRows(loaded);
             } catch (Exception e) {
                 runOnUiThread(this::failed);
@@ -149,20 +148,40 @@ public class PhoneHomeActivity extends Activity {
         List<Catalog.Item> playable = catalog.playable();
         carousel = null;
         // السلايدر من أفضل 10، وأحدث الإضافات تبقى في قسمها
-        List<Catalog.Item> featured = top.isEmpty() ? playable : top;
+        // المتوفر من أفضل 10 أولاً، ثم أحدث الإضافات حتى يكتمل العدد
+        List<Catalog.Item> featured = new ArrayList<>();
+        for (Catalog.Item item : top) if (!item.soon) featured.add(item);
+        for (Catalog.Item item : playable) {
+            if (featured.size() >= 8) break;
+            if (!featured.contains(item)) featured.add(item);
+        }
         if (!featured.isEmpty()) {
             carousel = new Carousel(this, featured.subList(0, Math.min(10, featured.size())),
                     item -> BrowseActivity.open(this, item));
             page.addView(carousel, new LinearLayout.LayoutParams(-1, carousel.height()));
         }
         resumeBox = box();
-        topBox = box();
-        cashBox = box();
         row(page, "أضيف حديثاً", newest);
-        // أقسام موقعك كما هي
-        for (Map.Entry<String, List<Catalog.Item>> entry : catalog.sections.entrySet()) {
-            if (entry.getValue() != newest) row(page, entry.getKey(), entry.getValue());
+        topBox = box();
+        cashBox = null;
+        // أقسام موقعك، مع التعديلات المطلوبة
+        for (Map.Entry<String, List<Catalog.Item>> entry
+                : new ArrayList<>(catalog.sections.entrySet())) {
+            String name = entry.getKey();
+            if (entry.getValue() == newest || name.contains("2025")
+                    || name.startsWith("أعلى الإيرادات") || name.startsWith("سلسلة")) continue;
+            if (name.contains("مختار")) {
+                List<Catalog.Item> picks = catalog.daily();
+                catalog.sections.put("مقترحات يومية", picks);
+                row(page, "مقترحات يومية", picks);
+            } else if (name.toLowerCase(Locale.ROOT).contains("imdb")) {
+                row(page, name, entry.getValue(), name, true);
+                cashBox = box();
+            } else {
+                row(page, name, entry.getValue());
+            }
         }
+        if (cashBox == null) cashBox = box();
         continueWatching();
     }
 
@@ -197,7 +216,6 @@ public class PhoneHomeActivity extends Activity {
     private LinearLayout section(LinearLayout parent, String heading, boolean all) {
         LinearLayout section = new LinearLayout(this);
         section.setOrientation(LinearLayout.VERTICAL);
-        section.setBackground(Cards.soft(this));
         section.setPadding(0, 0, 0, dp(10));
         LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, -2);
         sp.setMargins(dp(8), dp(12), dp(8), 0);
@@ -244,16 +262,29 @@ public class PhoneHomeActivity extends Activity {
     }
 
     private void add(LinearLayout line, Catalog.Item item) {
+        add(line, item, false);
+    }
+
+    private void add(LinearLayout line, Catalog.Item item, boolean slant) {
         LinearLayout card = Cards.card(this, item, dp(112), dp(166),
                 v -> BrowseActivity.open(this, item));
+        ((Cards.Skew) card.getChildAt(0)).slant = slant;
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2);
-        p.setMargins(dp(1), 0, dp(1), 0);
+        p.setMargins(dp(slant ? 1 : 4), 0, dp(slant ? 1 : 4), 0);
         line.addView(card, p);
     }
 
     private void row(LinearLayout parent, String heading, List<Catalog.Item> items) {
-        LinearLayout line = line(parent, heading, true);
-        for (int i = 0; i < Math.min(20, items.size()); i++) add(line, items.get(i));
+        row(parent, heading, items, heading, false);
+    }
+
+    private void row(LinearLayout parent, String key, List<Catalog.Item> items,
+                     String title, boolean framed) {
+        LinearLayout line = line(parent, key, true);
+        LinearLayout section = (LinearLayout) line.getParent().getParent();
+        if (framed) section.setBackground(Cards.soft(this));
+        ((TextView) ((LinearLayout) section.getChildAt(0)).getChildAt(0)).setText(title);
+        for (int i = 0; i < Math.min(20, items.size()); i++) add(line, items.get(i), framed);
     }
 
     // أفضل 10 بأرقام كبيرة
@@ -272,40 +303,50 @@ public class PhoneHomeActivity extends Activity {
         }
     }
 
-    private void addCash(Catalog loaded, String heading, List<Catalog.Item> items) {
+    private void addCash(Catalog loaded, String heading, List<Catalog.Item> items, boolean numbered) {
         if (items.size() < 5) return;
         runOnUiThread(() -> {
             if (isDestroyed() || catalog != loaded) return;
             loaded.sections.put(heading, items);
-            mosaic(heading, items);
+            mosaic(heading, items, numbered);
         });
     }
 
     // القالب ق: ملصق كبير وبجانبه أربعة
-    private void mosaic(String heading, List<Catalog.Item> items) {
+    private void mosaic(String heading, List<Catalog.Item> items, boolean numbered) {
         LinearLayout section = section(cashBox, heading, true);
+        section.setBackground(Cards.soft(this));
         LinearLayout row = new LinearLayout(this);
         row.setPadding(dp(8), 0, dp(8), 0);
         section.addView(row);
         int inner = getResources().getDisplayMetrics().widthPixels - dp(40);
         int big = inner * 46 / 100;
         int small = (inner - big - dp(6)) / 2;
-        row.addView(cashCard(items.get(0), big, big * 3 / 2));
+        row.addView(cashCard(items.get(0), big, big * 3 / 2, numbered ? 1 : 0));
         LinearLayout grid = new LinearLayout(this);
         grid.setOrientation(LinearLayout.VERTICAL);
         grid.setPadding(dp(6), 0, 0, 0);
         for (int r = 0; r < 2; r++) {
             LinearLayout line = new LinearLayout(this);
             for (int c = 0; c < 2; c++) {
-                line.addView(cashCard(items.get(1 + r * 2 + c), small, big * 3 / 4 - dp(18)));
+                line.addView(cashCard(items.get(1 + r * 2 + c), small, big * 3 / 4 - dp(18),
+                        numbered ? 2 + r * 2 + c : 0));
             }
             grid.addView(line);
         }
         row.addView(grid);
     }
 
-    private View cashCard(Catalog.Item item, int width, int height) {
-        return Cards.card(this, item, width, height, v -> BrowseActivity.open(this, item));
+    private View cashCard(Catalog.Item item, int width, int height, int order) {
+        LinearLayout card = Cards.card(this, item, width, height, v -> BrowseActivity.open(this, item));
+        if (order > 0) {
+            TextView number = Ui.bold(this, String.valueOf(order), 14, Color.WHITE);
+            number.setPadding(dp(9), dp(2), dp(9), dp(2));
+            number.setBackground(Ui.round(this, Ui.RED, 10));
+            ((FrameLayout) card.getChildAt(0)).addView(number,
+                    new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.RIGHT));
+        }
+        return card;
     }
 
     // متابعة المشاهدة من الحساب
@@ -372,6 +413,7 @@ public class PhoneHomeActivity extends Activity {
         title.setSingleLine(true);
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         card.addView(title, new LinearLayout.LayoutParams(dp(150), -2));
+        Cards.info(this, id, false, title, new TextView(this));
         // تقدير أولي من النسبة، ثم يُضبط بمدة الفيلم من TMDB
         TextView left = Ui.text(this, seconds > 0 && percent > 0
                 ? remaining(seconds * (100 - percent) / percent) : "لم تبدأ بعد", 11, Color.GRAY);
