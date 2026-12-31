@@ -42,6 +42,8 @@ final class Catalog {
     static volatile Catalog last;
     private final Map<String, String> more = new HashMap<>();
     private final Map<String, Item> known = new HashMap<>();
+    // أقسام الموقع كاملة، بما فيها ما لم يُضف رابطه بعد
+    private final Map<String, List<Item>> complete = new HashMap<>();
 
     static String normalize(String value) {
         return value.toLowerCase(Locale.ROOT).replaceAll("[أإآ]", "ا").replace('ة', 'ه').replace('ى', 'ي')
@@ -70,11 +72,15 @@ final class Catalog {
 
     // يحذف البطاقات المكررة (نفس العمل أو نفس الملصق)
     private static void unique(List<Item> list) {
+        unique(list, false);
+    }
+
+    private static void unique(List<Item> list, boolean keepSoon) {
         Set<String> seen = new HashSet<>();
         Iterator<Item> it = list.iterator();
         while (it.hasNext()) {
             Item item = it.next();
-            if (item.soon) {
+            if (item.soon && !keepSoon) {
                 it.remove();
                 continue;
             }
@@ -86,15 +92,24 @@ final class Catalog {
 
     // محتوى صفحة "عرض الكل" إن وجدت في الموقع
     List<Item> full(String heading) {
-        List<Item> section = sections.containsKey(heading) ? sections.get(heading) : newest();
-        String page = more.get(heading);
-        if (page == null) return section;
-        List<Item> list = new ArrayList<>(section);
-        try {
-            read(fetch(new URL(new URL(SITE), page).toString()), list);
-        } catch (IOException ignored) {
+        String key = heading;
+        if (!sections.containsKey(key)) {
+            // "أضيف حديثاً" هو قسم الجديد في الموقع
+            for (Map.Entry<String, List<Item>> entry : sections.entrySet()) {
+                if (entry.getValue() == newest()) key = entry.getKey();
+            }
         }
-        unique(list);
+        List<Item> section = complete.containsKey(key) ? complete.get(key)
+                : sections.containsKey(key) ? sections.get(key) : newest();
+        List<Item> list = new ArrayList<>(section);
+        String page = more.get(key);
+        if (page != null) {
+            try {
+                read(fetch(new URL(new URL(SITE), page).toString()), list);
+            } catch (IOException ignored) {
+            }
+            unique(list, true);
+        }
         return list;
     }
 
@@ -120,7 +135,12 @@ final class Catalog {
             if (catalog.sections.containsKey(heading)) catalog.sections.get(heading).addAll(list);
             else catalog.sections.put(heading, list);
         }
-        for (List<Item> list : catalog.sections.values()) unique(list);
+        for (Map.Entry<String, List<Item>> entry : catalog.sections.entrySet()) {
+            List<Item> everything = new ArrayList<>(entry.getValue());
+            unique(everything, true);
+            catalog.complete.put(entry.getKey(), everything);
+            unique(entry.getValue());
+        }
         for (Iterator<List<Item>> it = catalog.sections.values().iterator(); it.hasNext(); ) {
             if (it.next().isEmpty()) it.remove();
         }
@@ -208,27 +228,31 @@ final class Catalog {
     List<Item> boxOffice() {
         List<Item> list = new ArrayList<>();
         try {
-            org.json.JSONArray found = results("discover/movie?sort_by=revenue.desc", 1);
-            for (int i = 0; i < found.length(); i++) list.add(external(found.getJSONObject(i), false));
+            for (int page = 1; page <= 3; page++) {
+                org.json.JSONArray found = results("discover/movie?sort_by=revenue.desc", page);
+                for (int i = 0; i < found.length(); i++) list.add(external(found.getJSONObject(i), false));
+            }
         } catch (Exception ignored) {
         }
         return list;
     }
 
-    // أفلام Marvel Studios بترتيب صدورها
-    List<Item> marvel() {
-        List<Item> list = new ArrayList<>();
-        String today = new java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
+    // سلسلة المنتقمون فقط، بترتيب صدورها
+    List<Item> avengers() {
+        List<org.json.JSONObject> parts = new ArrayList<>();
         try {
-            for (int page = 1; page <= 3; page++) {
-                org.json.JSONArray found = results("discover/movie?with_companies=420&without_genres=99"
-                        + "&with_runtime.gte=70&vote_count.gte=200&sort_by=primary_release_date.asc"
-                        + "&primary_release_date.lte=" + today, page);
-                for (int i = 0; i < found.length(); i++) list.add(external(found.getJSONObject(i), false));
-                if (found.length() < 20) break;
-            }
+            org.json.JSONArray found = new org.json.JSONObject(fetch(
+                    "https://api.themoviedb.org/3/collection/86311?api_key=" + KEY)).getJSONArray("parts");
+            for (int i = 0; i < found.length(); i++) parts.add(found.getJSONObject(i));
         } catch (Exception ignored) {
         }
+        // ما ليس له تاريخ صدور يأتي في الآخر
+        Collections.sort(parts, (a, b) -> {
+            String first = a.optString("release_date"), second = b.optString("release_date");
+            return (first.isEmpty() ? "9999" : first).compareTo(second.isEmpty() ? "9999" : second);
+        });
+        List<Item> list = new ArrayList<>();
+        for (org.json.JSONObject part : parts) list.add(external(part, false));
         return list;
     }
 
