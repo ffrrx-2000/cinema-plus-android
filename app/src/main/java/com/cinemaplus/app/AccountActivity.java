@@ -263,13 +263,19 @@ public class AccountActivity extends Activity {
         }
         item(library, "التنزيلات", String.valueOf(OfflineDownloadStore.getMovies(this).length()),
                 () -> Ui.open(this, Ui.DOWNLOADS));
-        item(library, "طلب فيلم", "", () -> startActivity(new Intent(this, RequestsActivity.class)));
+        item(library, "قوائمي", String.valueOf(items("lists").size()), () -> {
+            openList = "lists";
+            profile(user);
+        });
+        item(library, "طلب فيلم أو مسلسل", "", () -> startActivity(new Intent(this, RequestsActivity.class)));
         // يظهر للمدير فقط: من له مستند في admins
         FirebaseFirestore.getInstance().collection("admins").document(user.getUid()).get()
                 .addOnSuccessListener(found -> {
                     if (found.exists()) {
                         item(library, "طلبات المستخدمين", "", () -> startActivity(
                                 new Intent(this, RequestsActivity.class).putExtra("admin", true)));
+                        item(library, "إدارة التطبيق", "", () -> startActivity(
+                                new Intent(this, AdminActivity.class)));
                     }
                 });
 
@@ -360,7 +366,12 @@ public class AccountActivity extends Activity {
     private void category(FirebaseUser user) {
         page.removeAllViews();
         page.setPadding(dp(10), dp(12), dp(10), dp(24));
-        TextView title = text((openList.equals("favorites") ? "المفضلة"
+        if (openList.equals("lists")) {
+            myLists(user);
+            return;
+        }
+        TextView title = text((openList.startsWith("list:") ? openList.substring(5)
+                : openList.equals("favorites") ? "المفضلة"
                 : openList.equals("watchLater") ? "المشاهدة لاحقاً" : "سجل المشاهدة") + "  →", 20, Color.WHITE);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         title.setGravity(Gravity.RIGHT);
@@ -371,7 +382,9 @@ public class AccountActivity extends Activity {
         });
         page.addView(title, size(-1, -2, 0));
 
-        List<Map.Entry<String, Object>> list = new ArrayList<>(items(openList).entrySet());
+        Map<String, Object> entries = openList.startsWith("list:")
+                ? named(openList.substring(5)) : items(openList);
+        List<Map.Entry<String, Object>> list = new ArrayList<>(entries.entrySet());
         Collections.sort(list, (a, b) -> Long.compare(time(b.getValue()), time(a.getValue())));
         if (list.isEmpty()) {
             page.addView(text("لا توجد أفلام هنا بعد", 15, Color.GRAY), size(-1, -2, 40));
@@ -387,6 +400,7 @@ public class AccountActivity extends Activity {
             String id = list.get(i).getKey();
             Map<?, ?> movie = (Map<?, ?>) list.get(i).getValue();
             String mux = movie.get("mux") == null ? "" : movie.get("mux").toString();
+            boolean series = Boolean.TRUE.equals(movie.get("series"));
             FrameLayout cell = new FrameLayout(this);
             cell.setPadding(dp(4), 0, dp(4), 0);
             ImageView image = new ImageView(this);
@@ -395,9 +409,14 @@ public class AccountActivity extends Activity {
             image.setClipToOutline(true);
             PosterCache.load(this, String.valueOf(movie.get("poster")).replace("/original/", "/w342/"), image);
             cell.addView(image, new FrameLayout.LayoutParams(-1, -1));
-            int percent = getSharedPreferences("resume", MODE_PRIVATE)
-                    .getInt("https://stream.mux.com/" + mux + ".m3u8#percent", 0);
-            if (openList.equals("watchHistory") && percent > 0) {
+            String url = mux.startsWith("http") ? mux
+                    : "https://stream.mux.com/" + (mux.contains(".m3u8") ? mux : mux + ".m3u8");
+            int percent = getSharedPreferences("resume", MODE_PRIVATE).getInt(url + "#percent", 0);
+            if (openList.equals("watchHistory")) {
+                View track = new View(this);
+                track.setBackgroundColor(0xAA666666);
+                cell.addView(track, new FrameLayout.LayoutParams(width - dp(8), dp(4),
+                        Gravity.BOTTOM | Gravity.LEFT));
                 View bar = new View(this);
                 bar.setBackgroundColor(RED);
                 cell.addView(bar, new FrameLayout.LayoutParams((width - dp(8)) * Math.min(100, percent) / 100,
@@ -405,18 +424,91 @@ public class AccountActivity extends Activity {
             }
             cell.setContentDescription(String.valueOf(movie.get("title")));
             cell.setOnClickListener(v -> {
-                if (mux.isEmpty()) open(id);
+                if (series) startActivity(new Intent(this, MainActivity.class)
+                        .putExtra("web", "series/" + id + ".html"));
+                else if (mux.isEmpty()) open(id);
                 else startActivityForResult(new Intent(this, MovieDetailsActivity.class)
                         .putExtra("tmdb", id).putExtra("mux", mux), 1);
             });
-            row.addView(cell, new LinearLayout.LayoutParams(width, width * 3 / 2));
+            LinearLayout column = new LinearLayout(this);
+            column.setOrientation(LinearLayout.VERTICAL);
+            column.addView(cell, new LinearLayout.LayoutParams(width, width * 3 / 2));
+            TextView name = text(movie.get("title") == null ? "" : String.valueOf(movie.get("title")),
+                    12, Color.WHITE);
+            name.setSingleLine(true);
+            name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            TextView year = text("", 11, Color.GRAY);
+            column.addView(name, size(width, -2, 4));
+            column.addView(year, size(width, -2, 0));
+            Cards.info(this, id, series, name, year);
+            if (openList.startsWith("list:")) {
+                String list0 = openList.substring(5);
+                cell.setOnLongClickListener(v -> {
+                    confirm("إزالة من القائمة؟", () -> Lists.doc().update(
+                            com.google.firebase.firestore.FieldPath.of("lists", list0, id),
+                            com.google.firebase.firestore.FieldValue.delete())
+                            .addOnSuccessListener(x -> show()));
+                    return true;
+                });
+            }
+            row.addView(column, new LinearLayout.LayoutParams(width, -2));
         }
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> named(String name) {
+        Object value = items("lists").get(name);
+        return value instanceof Map ? (Map<String, Object>) value : new HashMap<>();
+    }
+
+    private void confirm(String question, Runnable yes) {
+        new android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                .setMessage(question)
+                .setNegativeButton("إلغاء", null)
+                .setPositiveButton("نعم", (d, w) -> yes.run())
+                .show();
+    }
+
+    // صفحة "قوائمي": إنشاء وفتح وحذف
+    private void myLists(FirebaseUser user) {
+        TextView title = text("قوائمي  →", 20, Color.WHITE);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setGravity(Gravity.RIGHT);
+        title.setOnClickListener(v -> {
+            openList = null;
+            profile(user);
+        });
+        page.addView(title, size(-1, -2, 0));
+        LinearLayout box = group();
+        for (String name : items("lists").keySet()) {
+            item(box, name, String.valueOf(named(name).size()), () -> {
+                openList = "list:" + name;
+                profile(user);
+            });
+            box.getChildAt(box.getChildCount() - 1).setOnLongClickListener(v -> {
+                confirm("حذف القائمة " + name + "؟", () -> Lists.doc().update(
+                        com.google.firebase.firestore.FieldPath.of("lists", name),
+                        com.google.firebase.firestore.FieldValue.delete())
+                        .addOnSuccessListener(x -> show()));
+                return true;
+            });
+        }
+        LinearLayout add = group();
+        item(add, "＋ إنشاء قائمة جديدة", "", () -> Lists.ask(this, name -> {
+            Lists.doc().set(java.util.Collections.singletonMap("lists",
+                    java.util.Collections.singletonMap(name, new HashMap<String, Object>())),
+                    com.google.firebase.firestore.SetOptions.mergeFieldPaths(java.util.Collections.singletonList(
+                            com.google.firebase.firestore.FieldPath.of("lists", name))))
+                    .addOnSuccessListener(x -> show());
+        }));
+        page.addView(text("أضف الأفلام من صفحة الفيلم، أو بالضغط المطوّل في البحث. "
+                + "الضغط المطوّل هنا يحذف", 12, Color.GRAY), size(-1, -2, 16));
     }
 
     @Override
     public void onBackPressed() {
         if (openList != null && FirebaseAuth.getInstance().getCurrentUser() != null) {
-            openList = null;
+            openList = openList.startsWith("list:") ? "lists" : null;
             profile(FirebaseAuth.getInstance().getCurrentUser());
         } else {
             super.onBackPressed();
