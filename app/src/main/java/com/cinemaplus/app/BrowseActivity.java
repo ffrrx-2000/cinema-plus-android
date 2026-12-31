@@ -1,4 +1,3 @@
-
 package com.cinemaplus.app;
 
 import android.app.Activity;
@@ -102,15 +101,25 @@ public class BrowseActivity extends Activity {
                 ImageView image = (ImageView) box.getChildAt(0);
                 image.setImageDrawable(null);
                 PosterCache.load(BrowseActivity.this, item.poster.replace("/original/", "/w342/"), image);
-                ((TextView) box.getChildAt(1)).setText(item.title);
+                TextView name = (TextView) box.getChildAt(1);
+                name.setText(item.title);
                 LinearLayout meta = (LinearLayout) box.getChildAt(2);
                 ((TextView) meta.getChildAt(0)).setText(item.year);
+                name.setTag(null);
+                if (item.year.isEmpty()) {
+                    Cards.info(BrowseActivity.this, item.id, item.series, name, (TextView) meta.getChildAt(0));
+                }
                 ((TextView) meta.getChildAt(1)).setText(item.rating.isEmpty() ? "" : "★ " + item.rating);
                 return box;
             }
         };
         grid.setAdapter(adapter);
         grid.setOnItemClickListener((p, v, i, id) -> open(this, shown.get(i)));
+        grid.setOnItemLongClickListener((p, v, i, id) -> {
+            Catalog.Item item = shown.get(i);
+            Lists.add(this, item.id, item.title, item.poster, item.mux, item.series);
+            return true;
+        });
         root.addView(grid, new LinearLayout.LayoutParams(-1, 0, 1));
         setContentView(root);
 
