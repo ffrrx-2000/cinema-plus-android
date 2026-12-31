@@ -27,6 +27,8 @@ final class Cards {
     static final class Skew extends FrameLayout {
         private final Path path = new Path();
 
+        boolean slant;
+
         Skew(Context context) {
             super(context);
             setWillNotDraw(false);
@@ -34,7 +36,7 @@ final class Cards {
 
         @Override
         public void draw(Canvas canvas) {
-            float w = getWidth(), h = getHeight(), s = h * 0.1f, r = h * 0.05f;
+            float w = getWidth(), h = getHeight(), s = slant ? h * 0.1f : 0, r = h * 0.05f;
             path.rewind();
             path.moveTo(s + r, 0);
             path.lineTo(w - r, 0);
@@ -81,14 +83,14 @@ final class Cards {
         card.addView(name, new LinearLayout.LayoutParams(width, -2));
         card.addView(year, new LinearLayout.LayoutParams(width, -2));
         card.setOnClickListener(click);
-        if (item.title.isEmpty() || item.year.isEmpty()) info(a, item.id, item.series, name, year);
+        info(a, item.id, item.series, name, year);
         return card;
     }
 
     // يجلب الاسم والسنة الناقصين من TMDB ويحفظهما
     static void info(Activity a, String id, boolean series, TextView name, TextView year) {
         SharedPreferences saved = a.getSharedPreferences("info", Context.MODE_PRIVATE);
-        String key = series + id;
+        String key = "n2" + series + id;
         name.setTag(key);
         String known = saved.getString(key, null);
         if (known != null) {
@@ -98,10 +100,10 @@ final class Cards {
         POOL.execute(() -> {
             try {
                 JSONObject data = new JSONObject(Catalog.fetch("https://api.themoviedb.org/3/"
-                        + (series ? "tv/" : "movie/") + id + "?language=ar&api_key=" + Catalog.KEY));
+                        + (series ? "tv/" : "movie/") + id + "?language=en-US&api_key=" + Catalog.KEY));
                 String date = data.optString(series ? "first_air_date" : "release_date");
                 String found = (date.length() >= 4 ? date.substring(0, 4) : "") + "\n"
-                        + data.optString(series ? "name" : "title");
+                        + displayName(data, series);
                 saved.edit().putString(key, found).apply();
                 a.runOnUiThread(() -> {
                     if (key.equals(name.getTag())) apply(found, name, year);
@@ -111,10 +113,19 @@ final class Cards {
         });
     }
 
+    // العربي والتركي واللغات اللاتينية باسمها الأصلي، والباقي (ياباني، هندي، كوري...) بالإنجليزية
+    static String displayName(JSONObject data, boolean series) {
+        String english = data.optString(series ? "name" : "title");
+        String original = data.optString(series ? "original_name" : "original_title");
+        String language = data.optString("original_language");
+        boolean keep = "ar|tr|en|es|fr|de|it|pt|id|nl|sv|no|da|pl".matches(".*\\b" + language + "\\b.*");
+        return keep && !original.isEmpty() ? original : english;
+    }
+
     private static void apply(String found, TextView name, TextView year) {
         String[] parts = found.split("\n", 2);
         year.setText(parts[0]);
-        if (name.getText().length() == 0 && parts.length > 1) name.setText(parts[1]);
+        if (parts.length > 1 && !parts[1].isEmpty()) name.setText(parts[1]);
     }
 
     // خلفية رمادية خافتة ومتدرجة للقسم
