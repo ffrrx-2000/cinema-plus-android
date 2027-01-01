@@ -55,8 +55,10 @@ public class NotificationsActivity extends Activity {
                 Set<String> last = getSharedPreferences("fresh", MODE_PRIVATE)
                         .getStringSet("last", new HashSet<>());
                 List<Catalog.Item> list = new ArrayList<>();
-                for (Catalog.Item item : catalog.all) {
-                    if (!item.soon && last.contains(item.series + item.id)) list.add(item);
+                List<Catalog.Item> everything = new ArrayList<>(catalog.all);
+                for (List<Catalog.Item> section : catalog.sections.values()) everything.addAll(section);
+                for (Catalog.Item item : everything) {
+                    if (!item.soon && !list.contains(item) && last.contains(item.series + item.id)) list.add(item);
                 }
                 for (Catalog.Item item : catalog.playable()) if (!list.contains(item)) list.add(item);
                 runOnUiThread(() -> heading(additions, "أضيف حديثاً"));

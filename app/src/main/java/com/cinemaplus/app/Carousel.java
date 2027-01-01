@@ -86,9 +86,19 @@ final class Carousel extends FrameLayout {
         watch.setPadding(dp(34), dp(10), dp(34), dp(10));
         watch.setBackground(Ui.round(activity, Ui.RED, 24));
         watch.setOnClickListener(v -> listener.open(items.get(index)));
-        LinearLayout.LayoutParams wp = new LinearLayout.LayoutParams(-2, -2);
+        LinearLayout actions = new LinearLayout(activity);
+        actions.setLayoutDirection(LAYOUT_DIRECTION_LTR);
+        actions.setGravity(Gravity.CENTER);
+        actions.addView(round(Icons.INFO, "معلومات", v -> about()),
+                new LinearLayout.LayoutParams(dp(46), dp(46)));
+        LinearLayout.LayoutParams middle = new LinearLayout.LayoutParams(-2, -2);
+        middle.setMargins(dp(12), 0, dp(12), 0);
+        actions.addView(watch, middle);
+        actions.addView(round(Icons.DOWNLOAD, "تحميل", v -> download()),
+                new LinearLayout.LayoutParams(dp(46), dp(46)));
+        LinearLayout.LayoutParams wp = new LinearLayout.LayoutParams(-1, -2);
         wp.topMargin = dp(10);
-        info.addView(watch, wp);
+        info.addView(actions, wp);
         dots = new LinearLayout(activity);
         dots.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams dp = new LinearLayout.LayoutParams(-1, -2);
@@ -96,28 +106,53 @@ final class Carousel extends FrameLayout {
         info.addView(dots, dp);
         addView(info, new LayoutParams(-1, -2, Gravity.BOTTOM));
 
-        // يمين: تحميل الفيلم الظاهر، يسار: معلوماته
-        side(Icons.DOWNLOAD, Gravity.RIGHT, width, "تحميل", v -> download());
-        side(Icons.INFO, Gravity.LEFT, width, "معلومات", v -> listener.open(items.get(index)));
         setMinimumHeight(height());
         show(0);
     }
 
-    private void side(int icon, int edge, int width, String label, View.OnClickListener click) {
-        ImageView button = Icons.button(activity, icon, 0xCC111117, 46);
+    private ImageView round(int icon, String label, View.OnClickListener click) {
+        ImageView button = Icons.button(activity, icon, 0xCC2A2A34, 46);
         button.setContentDescription(label);
         button.setOnClickListener(click);
-        button.setTranslationZ(dp(20));
-        LayoutParams p = new LayoutParams(dp(46), dp(46), Gravity.TOP | edge);
-        p.topMargin = dp(100) + width * 3 / 4 - dp(23);
-        p.leftMargin = p.rightMargin = dp(10);
-        addView(button, p);
+        return button;
+    }
+
+    // نافذة معلومات العمل: الملخص مع زر المشاهدة
+    private void about() {
+        Catalog.Item item = items.get(index);
+        String name = title.getText().toString();
+        stop();
+        android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(activity, R.style.CinemaDialog)
+                .setTitle(name)
+                .setMessage("جارٍ التحميل...")
+                .setPositiveButton("شاهد", (d, w) -> listener.open(item))
+                .setNegativeButton("إغلاق", null)
+                .create();
+        dialog.setOnDismissListener(d -> start());
+        dialog.show();
+        new Thread(() -> {
+            String text;
+            try {
+                text = new JSONObject(Catalog.fetch("https://api.themoviedb.org/3/"
+                        + (item.series ? "tv/" : "movie/") + item.id + "?language=ar&api_key=" + Catalog.KEY))
+                        .optString("overview");
+                if (text.isEmpty()) text = "لا يوجد ملخص لهذا العمل";
+            } catch (Exception e) {
+                text = "تعذّر تحميل المعلومات";
+            }
+            String found = meta.getText() + "\n\n" + text;
+            activity.runOnUiThread(() -> {
+                if (dialog.isShowing()) dialog.setMessage(found);
+            });
+        }).start();
     }
 
     private void download() {
         Catalog.Item item = items.get(index);
         if (item.series || item.mux == null) {
             // حلقات المسلسل تُحمَّل من المشغل
+            android.widget.Toast.makeText(activity, "شغّل حلقة، ثم من «الحلقات» اختر التحميل",
+                    android.widget.Toast.LENGTH_LONG).show();
             listener.open(item);
             return;
         }

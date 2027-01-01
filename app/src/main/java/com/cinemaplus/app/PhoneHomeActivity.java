@@ -23,7 +23,9 @@ public class PhoneHomeActivity extends Activity {
     private LinearLayout page, resumeBox, topBox;
     private Catalog catalog;
     private Carousel carousel;
-    private View splash, dot;
+    private View splash;
+    private TextView dot;
+    private long checkedAt = System.currentTimeMillis();
     private LinearLayout cashBox, revenueBox;
     private int resumeRequest;
 
@@ -67,10 +69,11 @@ public class PhoneHomeActivity extends Activity {
         ImageView icon = new ImageView(this);
         icon.setImageDrawable(new Icons(Icons.BELL, Color.WHITE));
         bell.addView(icon, new FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER));
-        dot = new View(this);
-        dot.setBackground(Ui.round(this, Ui.RED, 5));
+        dot = Ui.bold(this, "", 9, Color.WHITE);
+        dot.setGravity(Gravity.CENTER);
+        dot.setBackground(Ui.round(this, Ui.RED, 9));
         dot.setVisibility(View.GONE);
-        bell.addView(dot, new FrameLayout.LayoutParams(dp(10), dp(10), Gravity.TOP | Gravity.RIGHT));
+        bell.addView(dot, new FrameLayout.LayoutParams(dp(18), dp(18), Gravity.TOP | Gravity.RIGHT));
         bell.setContentDescription("الإشعارات");
         bell.setOnClickListener(v -> openNotifications());
         header.addView(bell, new LinearLayout.LayoutParams(dp(44), dp(44)));
@@ -143,7 +146,9 @@ public class PhoneHomeActivity extends Activity {
         Set<String> seen = saved.getStringSet("seen", null);
         fresh.clear();
         Set<String> all = new HashSet<>();
-        for (Catalog.Item item : catalog.all) {
+        List<Catalog.Item> everything = new ArrayList<>(catalog.all);
+        for (List<Catalog.Item> list : catalog.sections.values()) everything.addAll(list);
+        for (Catalog.Item item : everything) {
             if (item.soon) continue;
             String key = item.series + item.id;
             all.add(key);
@@ -167,7 +172,9 @@ public class PhoneHomeActivity extends Activity {
     }
 
     private void showDot() {
-        if (dot != null) dot.setVisibility(newMessage || !fresh.isEmpty() ? View.VISIBLE : View.GONE);
+        if (dot == null) return;
+        dot.setText(fresh.isEmpty() ? "" : fresh.size() > 9 ? "9+" : String.valueOf(fresh.size()));
+        dot.setVisibility(newMessage || !fresh.isEmpty() ? View.VISIBLE : View.GONE);
     }
 
     private void hideSplash() {
@@ -529,6 +536,23 @@ public class PhoneHomeActivity extends Activity {
                     newMessage = at != null && at > seen;
                     showDot();
                 });
+        // فحص الموقع من جديد كل دقيقتين على الأكثر
+        if (catalog != null && System.currentTimeMillis() - checkedAt > 120000) {
+            checkedAt = System.currentTimeMillis();
+            new Thread(() -> {
+                try {
+                    Catalog latest = Catalog.load();
+                    runOnUiThread(() -> {
+                        if (isDestroyed()) return;
+                        Catalog shown = catalog;
+                        catalog = latest;
+                        freshFilms();
+                        catalog = shown;
+                    });
+                } catch (Exception ignored) {
+                }
+            }).start();
+        }
         if (carousel != null) {
             carousel.start();
             continueWatching();
