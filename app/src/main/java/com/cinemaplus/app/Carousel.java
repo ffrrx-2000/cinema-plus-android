@@ -96,8 +96,51 @@ final class Carousel extends FrameLayout {
         info.addView(dots, dp);
         addView(info, new LayoutParams(-1, -2, Gravity.BOTTOM));
 
+        // يمين: تحميل الفيلم الظاهر، يسار: معلوماته
+        side(Icons.DOWNLOAD, Gravity.RIGHT, width, "تحميل", v -> download());
+        side(Icons.INFO, Gravity.LEFT, width, "معلومات", v -> listener.open(items.get(index)));
         setMinimumHeight(height());
         show(0);
+    }
+
+    private void side(int icon, int edge, int width, String label, View.OnClickListener click) {
+        ImageView button = Icons.button(activity, icon, 0xCC111117, 46);
+        button.setContentDescription(label);
+        button.setOnClickListener(click);
+        button.setTranslationZ(dp(20));
+        LayoutParams p = new LayoutParams(dp(46), dp(46), Gravity.TOP | edge);
+        p.topMargin = dp(100) + width * 3 / 4 - dp(23);
+        p.leftMargin = p.rightMargin = dp(10);
+        addView(button, p);
+    }
+
+    private void download() {
+        Catalog.Item item = items.get(index);
+        if (item.series || item.mux == null) {
+            // حلقات المسلسل تُحمَّل من المشغل
+            listener.open(item);
+            return;
+        }
+        if (OfflineDownloadStore.exists(activity, item.id)) {
+            android.widget.Toast.makeText(activity, "الفيلم موجود في التنزيلات",
+                    android.widget.Toast.LENGTH_SHORT).show();
+            return;
+        }
+        stop();
+        String url = item.mux.startsWith("http") ? item.mux : "https://stream.mux.com/"
+                + (item.mux.contains(".m3u8") ? item.mux : item.mux + ".m3u8");
+        String name = title.getText().toString();
+        QualityPicker.show(activity, url, keys -> {
+            try {
+                OfflineDownloadStore.enqueue(activity, item.id, name, item.poster, url, keys);
+                android.widget.Toast.makeText(activity, "بدأ التنزيل",
+                        android.widget.Toast.LENGTH_SHORT).show();
+            } catch (Exception e) {
+                android.widget.Toast.makeText(activity, "تعذّر بدء التنزيل",
+                        android.widget.Toast.LENGTH_SHORT).show();
+            }
+            start();
+        });
     }
 
     int height() {

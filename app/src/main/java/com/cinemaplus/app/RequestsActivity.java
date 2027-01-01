@@ -211,7 +211,7 @@ public class RequestsActivity extends Activity {
 
     private void manage(DocumentSnapshot doc) {
         String notes = value(doc, "notes");
-        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+        new AlertDialog.Builder(this, R.style.CinemaDialog)
                 .setTitle(value(doc, "name"))
                 .setMessage((notes.isEmpty() ? "لا توجد ملاحظات" : notes) + "\n\n" + value(doc, "email"))
                 .setPositiveButton("تمت الإضافة", (d, w) -> doc.getReference().update("status", "done")

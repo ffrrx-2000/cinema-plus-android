@@ -162,7 +162,8 @@ public class BrowseActivity extends Activity {
         shown.clear();
         shown.addAll(list);
         adapter.notifyDataSetChanged();
-        status.setText(note.isEmpty() ? "العدد: " + list.size() : note);
+        status.setText(note);
+        status.setVisibility(note.isEmpty() ? View.GONE : View.VISIBLE);
     }
 
     // البحث بالعربي والإنجليزي: أسماء المكتبة مع بحث TMDB
@@ -198,7 +199,7 @@ public class BrowseActivity extends Activity {
                     for (Catalog.Item item : catalog.all) {
                         if (ids.contains(item.series + item.id) && !found.contains(item)) found.add(item);
                     }
-                    show(found, found.isEmpty() ? "لا توجد نتائج" : "النتائج: " + found.size());
+                    show(found, found.isEmpty() ? "لا توجد نتائج" : "");
                 });
             }).start();
             handler.postDelayed(waiting, 500);

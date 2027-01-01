@@ -253,7 +253,7 @@ public class DownloadsActivity extends Activity {
             });
         }
         action(actions, Icons.TRASH, () -> new AlertDialog.Builder(this,
-                android.R.style.Theme_Material_Dialog_Alert)
+                R.style.CinemaDialog)
                 .setMessage("هل تريد الحذف من التنزيلات؟")
                 .setNegativeButton("إلغاء", null)
                 .setPositiveButton("حذف", (d, w) -> {

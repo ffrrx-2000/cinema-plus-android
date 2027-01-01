@@ -297,7 +297,7 @@ public class AccountActivity extends Activity {
             show();
         }).show());
         item(more, "تسجيل الخروج", "", () -> new android.app.AlertDialog.Builder(this,
-                android.R.style.Theme_Material_Dialog_Alert)
+                R.style.CinemaDialog)
                 .setMessage("هل تريد تسجيل الخروج؟")
                 .setNegativeButton("إلغاء", null)
                 .setPositiveButton("خروج", (d, w) -> {
@@ -462,7 +462,7 @@ public class AccountActivity extends Activity {
     }
 
     private void confirm(String question, Runnable yes) {
-        new android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+        new android.app.AlertDialog.Builder(this, R.style.CinemaDialog)
                 .setMessage(question)
                 .setNegativeButton("إلغاء", null)
                 .setPositiveButton("نعم", (d, w) -> yes.run())
@@ -528,9 +528,15 @@ public class AccountActivity extends Activity {
         name.setText(currentName);
         EditText bio = field("نبذة عنك", 150);
         bio.setText(currentBio);
+        for (EditText input : new EditText[]{name, bio}) {
+            input.setBackgroundResource(R.drawable.dialog_input);
+            input.setTextColor(Color.WHITE);
+            input.setHintTextColor(Color.GRAY);
+            input.setGravity(Gravity.RIGHT);
+        }
         box.addView(name, size(-1, -2, 0));
         box.addView(bio, size(-1, -2, 12));
-        new android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+        new android.app.AlertDialog.Builder(this, R.style.CinemaDialog)
                 .setTitle("تعديل الملف الشخصي")
                 .setView(box)
                 .setNegativeButton("إلغاء", null)

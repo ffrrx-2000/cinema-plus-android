@@ -118,7 +118,7 @@ public class AdminActivity extends Activity {
     }
 
     private void confirm(String question, Runnable yes) {
-        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+        new AlertDialog.Builder(this, R.style.CinemaDialog)
                 .setMessage(question)
                 .setNegativeButton("إلغاء", null)
                 .setPositiveButton("نعم", (d, w) -> yes.run())

@@ -72,7 +72,7 @@ public class PhoneHomeActivity extends Activity {
         dot.setVisibility(View.GONE);
         bell.addView(dot, new FrameLayout.LayoutParams(dp(10), dp(10), Gravity.TOP | Gravity.RIGHT));
         bell.setContentDescription("الإشعارات");
-        bell.setOnClickListener(v -> startActivity(new Intent(this, NotificationsActivity.class)));
+        bell.setOnClickListener(v -> openNotifications());
         header.addView(bell, new LinearLayout.LayoutParams(dp(44), dp(44)));
         body.addView(header, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
 
@@ -134,6 +134,42 @@ public class PhoneHomeActivity extends Activity {
         }
     }
 
+    private final Set<String> fresh = new HashSet<>();
+    private boolean newMessage;
+
+    // ما أضيف منذ آخر مرة فتح فيها المستخدم الإشعارات
+    private void freshFilms() {
+        android.content.SharedPreferences saved = getSharedPreferences("fresh", MODE_PRIVATE);
+        Set<String> seen = saved.getStringSet("seen", null);
+        fresh.clear();
+        Set<String> all = new HashSet<>();
+        for (Catalog.Item item : catalog.all) {
+            if (item.soon) continue;
+            String key = item.series + item.id;
+            all.add(key);
+            if (seen != null && !seen.contains(key)) fresh.add(key);
+        }
+        if (seen == null) saved.edit().putStringSet("seen", all).apply();
+        showDot();
+    }
+
+    private void openNotifications() {
+        android.content.SharedPreferences saved = getSharedPreferences("fresh", MODE_PRIVATE);
+        Set<String> seen = new HashSet<>(saved.getStringSet("seen", new HashSet<>()));
+        seen.addAll(fresh);
+        android.content.SharedPreferences.Editor edit = saved.edit().putStringSet("seen", seen);
+        if (!fresh.isEmpty()) edit.putStringSet("last", new HashSet<>(fresh));
+        edit.apply();
+        fresh.clear();
+        newMessage = false;
+        showDot();
+        startActivity(new Intent(this, NotificationsActivity.class));
+    }
+
+    private void showDot() {
+        if (dot != null) dot.setVisibility(newMessage || !fresh.isEmpty() ? View.VISIBLE : View.GONE);
+    }
+
     private void hideSplash() {
         if (splash != null) splash.setVisibility(View.GONE);
         splash = null;
@@ -143,6 +179,7 @@ public class PhoneHomeActivity extends Activity {
         if (isDestroyed()) return;
         hideSplash();
         catalog = loaded;
+        freshFilms();
         page.removeAllViews();
         page.setPadding(0, 0, 0, dp(20));
         List<Catalog.Item> newest = catalog.newest();
@@ -162,9 +199,8 @@ public class PhoneHomeActivity extends Activity {
             page.addView(carousel, new LinearLayout.LayoutParams(-1, carousel.height()));
         }
         resumeBox = box();
-        // الإضافات الأخيرة مرتبة حسب تاريخ الإصدار
-        String latestKey = catalog.latestKey();
-        String latestTitle = latestKey != null ? latestKey : "الإضافات الأخيرة";
+        // الأعمال الجديدة مرتبة حسب تاريخ الإصدار
+        String latestTitle = "الأعمال الجديدة";
         catalog.replace(latestTitle, catalog.latest);
         row(page, latestTitle, catalog.latest);
         topBox = box();
@@ -490,7 +526,8 @@ public class PhoneHomeActivity extends Activity {
                 .addOnSuccessListener(result -> {
                     long seen = getSharedPreferences("news", MODE_PRIVATE).getLong("seen", 0);
                     Long at = result.isEmpty() ? null : result.getDocuments().get(0).getLong("at");
-                    if (dot != null) dot.setVisibility(at != null && at > seen ? View.VISIBLE : View.GONE);
+                    newMessage = at != null && at > seen;
+                    showDot();
                 });
         if (carousel != null) {
             carousel.start();

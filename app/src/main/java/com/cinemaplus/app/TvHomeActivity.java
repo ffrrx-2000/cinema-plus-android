@@ -92,10 +92,19 @@ public class TvHomeActivity extends Activity {
                 while ((n = in.read(buffer)) != -1) out.write(buffer, 0, n);
                 List<Movie> movies = parse(out.toString("UTF-8"));
                 String home = fetch(SITE + "index.html");
+                Map<String, List<Catalog.Item>> phone = null;
+                try {
+                    Catalog catalog = Catalog.load();
+                    catalog.arrange(getApplicationContext());
+                    phone = catalog.tvSections();
+                } catch (Exception ignored) {
+                }
+                Map<String, List<Catalog.Item>> wanted = phone;
                 if (movies.isEmpty()) throw new IOException("empty");
                 runOnUiThread(() -> {
                     page.removeView(spinner);
                     readSections(home, movies);
+                    if (wanted != null) phoneSections(wanted, movies);
                     show(movies);
                 });
             } catch (IOException e) {
@@ -120,6 +129,31 @@ public class TvHomeActivity extends Activity {
             int n;
             while ((n = in.read(buffer)) != -1) out.write(buffer, 0, n);
             return out.toString("UTF-8");
+        }
+    }
+
+    // أقسام الهاتف بنفس ترتيبها
+    private void phoneSections(Map<String, List<Catalog.Item>> wanted, List<Movie> movies) {
+        Map<String, Movie> known = new HashMap<>();
+        for (Movie movie : movies) known.put(movie.series + movie.id, movie);
+        sections.clear();
+        for (Map.Entry<String, List<Catalog.Item>> entry : wanted.entrySet()) {
+            List<Movie> list = new ArrayList<>();
+            for (Catalog.Item item : entry.getValue()) {
+                Movie movie = known.get(item.series + item.id);
+                if (movie == null) {
+                    movie = new Movie();
+                    movie.id = item.id;
+                    movie.series = item.series;
+                    movie.mux = item.mux;
+                    movie.title = item.title;
+                    movie.poster = item.poster;
+                    movie.genres = "";
+                    movie.words = normalize(item.title);
+                }
+                list.add(movie);
+            }
+            sections.put(entry.getKey(), list);
         }
     }
 
@@ -394,7 +428,7 @@ public class TvHomeActivity extends Activity {
                         Toast.makeText(this, "لا توجد حلقات متاحة", Toast.LENGTH_SHORT).show();
                         return;
                     }
-                    new android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                    new android.app.AlertDialog.Builder(this, R.style.CinemaDialog)
                             .setTitle(show.title)
                             .setItems(names.toArray(new String[0]), (d, i) -> {
                                 org.json.JSONObject episode = list.optJSONObject(i);

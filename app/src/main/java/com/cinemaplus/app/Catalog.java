@@ -305,6 +305,41 @@ final class Catalog {
         return null;
     }
 
+    // نفس أقسام الهاتف لشاشة التلفزيون، بالمتوفر فقط
+    Map<String, List<Item>> tvSections() {
+        Map<String, List<Item>> out = new LinkedHashMap<>();
+        List<Item> newest = newest();
+        put(out, "الأعمال الجديدة", latest);
+        for (Map.Entry<String, List<Item>> entry : sections.entrySet()) {
+            String name = entry.getKey();
+            if (entry.getValue() == newest || name.contains("2025") || name.contains("مميز")
+                    || name.contains("الأكثر مشاهدة") || name.contains("ترك")) continue;
+            if (name.contains("مختار")) {
+                put(out, "مقترحات يومية", daily());
+            } else if (name.contains("مسلسل")) {
+                List<Item> others = new ArrayList<>(entry.getValue());
+                others.removeAll(turkish);
+                put(out, name, others);
+                put(out, "مسلسلات تركية", turkish);
+            } else {
+                put(out, name, entry.getValue());
+            }
+        }
+        put(out, "مسلسلات تركية", turkish);
+        put(out, "أفضل 10 هذا الأسبوع", top());
+        put(out, "أفضل أفلام 2026",
+                ranked("discover/movie?sort_by=popularity.desc&primary_release_year=2026", false, 20));
+        put(out, "أعلى الإيرادات في تاريخ السينما", boxOffice());
+        put(out, "سلسلة أفلام مارفل", marvel());
+        return out;
+    }
+
+    private static void put(Map<String, List<Item>> out, String name, List<Item> items) {
+        List<Item> playable = new ArrayList<>();
+        for (Item item : items) if (!item.soon) playable.add(item);
+        if (!playable.isEmpty()) out.put(name, playable);
+    }
+
     // ترتيب حسب الإصدار، وقسم المسلسلات التركية
     final List<Item> latest = new ArrayList<>();
     final List<Item> turkish = new ArrayList<>();
@@ -312,6 +347,7 @@ final class Catalog {
     void arrange(android.content.Context context) {
         String key = latestKey();
         latest.addAll(key != null ? sections.get(key) : newest());
+        for (Item item : newest()) if (!latest.contains(item)) latest.add(item);
         List<Item> wanted = new ArrayList<>(latest);
         for (Item item : all) {
             if (item.series && !wanted.contains(item)) wanted.add(item);

@@ -150,7 +150,7 @@ final class Comments {
     }
 
     private void confirm(DocumentSnapshot item, boolean mine) {
-        new AlertDialog.Builder(activity, android.R.style.Theme_Material_Dialog_Alert)
+        new AlertDialog.Builder(activity, R.style.CinemaDialog)
                 .setMessage(mine ? "حذف تعليقك؟" : "الإبلاغ عن هذا التعليق؟")
                 .setNegativeButton("إلغاء", null)
                 .setPositiveButton("نعم", (dialog, which) -> {

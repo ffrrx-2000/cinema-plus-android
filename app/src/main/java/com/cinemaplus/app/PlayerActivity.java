@@ -830,7 +830,7 @@ public class PlayerActivity extends Activity {
         panel.addView(title, new LinearLayout.LayoutParams(-1, dp(38)));
         panel.addView(bar, new LinearLayout.LayoutParams(-1, dp(55)));
 
-        AlertDialog dialog = new AlertDialog.Builder(this).create();
+        AlertDialog dialog = new AlertDialog.Builder(this, R.style.CinemaDialog).create();
         dialog.setView(panel);
         dialog.show();
 
@@ -858,7 +858,7 @@ public class PlayerActivity extends Activity {
     }
 
     private void showMessageSheet(String titleText, String message) {
-        new AlertDialog.Builder(this)
+        new AlertDialog.Builder(this, R.style.CinemaDialog)
                 .setTitle(titleText)
                 .setMessage(message)
                 .setPositiveButton("حسناً", (d, w) -> resetHideTimer())

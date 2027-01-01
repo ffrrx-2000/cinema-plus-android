@@ -43,7 +43,7 @@ final class Lists {
                 for (Object name : ((Map<?, ?>) lists).keySet()) names.add(String.valueOf(name));
             }
             names.add("＋ قائمة جديدة");
-            new AlertDialog.Builder(a, android.R.style.Theme_Material_Dialog_Alert)
+            new AlertDialog.Builder(a, R.style.CinemaDialog)
                     .setTitle("أضف إلى قائمة")
                     .setItems(names.toArray(new String[0]), (d, which) -> {
                         if (which < names.size() - 1) put(a, names.get(which), id, item);
@@ -64,15 +64,24 @@ final class Lists {
         input.setHintTextColor(0xFF888888);
         input.setSingleLine(true);
         input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(30)});
-        new AlertDialog.Builder(a, android.R.style.Theme_Material_Dialog_Alert)
+        new AlertDialog.Builder(a, R.style.CinemaDialog)
                 .setTitle("قائمة جديدة")
-                .setView(input)
+                .setView(framed(a, input))
                 .setNegativeButton("إلغاء", null)
                 .setPositiveButton("إنشاء", (d, w) -> {
                     String name = input.getText().toString().trim();
                     if (!name.isEmpty()) then.name(name);
                 })
                 .show();
+    }
+
+    private static android.view.View framed(Activity a, EditText input) {
+        input.setBackgroundResource(R.drawable.dialog_input);
+        input.setGravity(android.view.Gravity.RIGHT);
+        android.widget.FrameLayout box = new android.widget.FrameLayout(a);
+        box.setPadding(Ui.dp(a, 22), Ui.dp(a, 12), Ui.dp(a, 22), Ui.dp(a, 4));
+        box.addView(input);
+        return box;
     }
 
     private static void put(Activity a, String list, String id, Map<String, Object> item) {
