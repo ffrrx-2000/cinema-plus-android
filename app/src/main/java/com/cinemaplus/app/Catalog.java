@@ -18,6 +18,7 @@ final class Catalog {
         boolean series;
         boolean soon; // رابط go: أي بلا رابط تشغيل
         String words = "";
+        String date = "", language = ""; // من TMDB
         String year = "", rating = "";
     }
 
@@ -237,23 +238,91 @@ final class Catalog {
         return list;
     }
 
-    // سلسلة المنتقمون فقط، بترتيب صدورها
-    List<Item> avengers() {
-        List<org.json.JSONObject> parts = new ArrayList<>();
+    // أفلام أبطال مارفل (MCU) بدون أنيميشن أو وثائقيات، من الأحدث إلى الأقدم
+    List<Item> marvel() {
+        List<Item> list = new ArrayList<>();
+        String today = new java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
         try {
-            org.json.JSONArray found = new org.json.JSONObject(fetch(
-                    "https://api.themoviedb.org/3/collection/86311?api_key=" + KEY)).getJSONArray("parts");
-            for (int i = 0; i < found.length(); i++) parts.add(found.getJSONObject(i));
+            for (int page = 1; page <= 4; page++) {
+                org.json.JSONArray found = results("discover/movie?with_companies=420&with_keywords=180547"
+                        + "&without_genres=16,99,10770&with_runtime.gte=70"
+                        + "&sort_by=primary_release_date.desc&primary_release_date.lte=" + today, page);
+                for (int i = 0; i < found.length(); i++) list.add(external(found.getJSONObject(i), false));
+                if (found.length() < 20) break;
+            }
         } catch (Exception ignored) {
         }
-        // ما ليس له تاريخ صدور يأتي في الآخر
-        Collections.sort(parts, (a, b) -> {
-            String first = a.optString("release_date"), second = b.optString("release_date");
-            return (first.isEmpty() ? "9999" : first).compareTo(second.isEmpty() ? "9999" : second);
-        });
-        List<Item> list = new ArrayList<>();
-        for (org.json.JSONObject part : parts) list.add(external(part, false));
         return list;
+    }
+
+    // تاريخ الإصدار ولغة العمل، تُحفظ بعد أول جلب
+    void details(android.content.Context context, List<Item> items) {
+        android.content.SharedPreferences saved =
+                context.getSharedPreferences("details", android.content.Context.MODE_PRIVATE);
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(8);
+        for (Item item : items) {
+            pool.execute(() -> {
+                String key = item.series + item.id;
+                String known = saved.getString(key, null);
+                if (known == null) {
+                    try {
+                        org.json.JSONObject data = new org.json.JSONObject(fetch("https://api.themoviedb.org/3/"
+                                + (item.series ? "tv/" : "movie/") + item.id + "?api_key=" + KEY));
+                        known = data.optString(item.series ? "first_air_date" : "release_date")
+                                + "|" + data.optString("original_language");
+                        saved.edit().putString(key, known).apply();
+                    } catch (Exception e) {
+                        return;
+                    }
+                }
+                int split = known.indexOf('|');
+                item.date = known.substring(0, split);
+                item.language = known.substring(split + 1);
+            });
+        }
+        pool.shutdown();
+        try {
+            pool.awaitTermination(25, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (InterruptedException ignored) {
+        }
+    }
+
+    // القسم كاملاً، بما فيه غير المتوفر
+    List<Item> everything(String key) {
+        return complete.containsKey(key) ? complete.get(key) : sections.get(key);
+    }
+
+    void replace(String key, List<Item> list) {
+        sections.put(key, list);
+        complete.put(key, list);
+    }
+
+    // قسم "الإضافات الأخيرة" في الموقع، وإلا قسم الجديد
+    String latestKey() {
+        for (String key : sections.keySet()) {
+            if (key.matches(".*(الأخير|الاخير|الإضافات|الاضافات).*")) return key;
+        }
+        return null;
+    }
+
+    // ترتيب حسب الإصدار، وقسم المسلسلات التركية
+    final List<Item> latest = new ArrayList<>();
+    final List<Item> turkish = new ArrayList<>();
+
+    void arrange(android.content.Context context) {
+        String key = latestKey();
+        latest.addAll(key != null ? sections.get(key) : newest());
+        List<Item> wanted = new ArrayList<>(latest);
+        for (Item item : all) {
+            if (item.series && !wanted.contains(item)) wanted.add(item);
+        }
+        details(context, wanted);
+        Comparator<Item> newestFirst = (a, b) -> b.date.compareTo(a.date);
+        Collections.sort(latest, newestFirst);
+        for (Item item : all) {
+            if (item.series && item.language.equals("tr")) turkish.add(item);
+        }
+        Collections.sort(turkish, newestFirst);
     }
 
     // تتغير كل يوم، وتبقى ثابتة خلال اليوم نفسه
