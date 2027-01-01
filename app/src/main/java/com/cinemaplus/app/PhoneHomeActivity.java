@@ -104,13 +104,14 @@ public class PhoneHomeActivity extends Activity {
         new Thread(() -> {
             try {
                 Catalog loaded = Catalog.load();
+                loaded.arrange(getApplicationContext());
                 List<Catalog.Item> top = loaded.top();
                 runOnUiThread(() -> {
                     show(loaded, top);
                     showTop(top);
                 });
                 addCash(loaded, null, "أعلى الإيرادات في تاريخ السينما", loaded.boxOffice());
-                addCash(loaded, null, "سلسلة أفلام المنتقمون", loaded.avengers());
+                addCash(loaded, null, "سلسلة أفلام مارفل", loaded.marvel());
                 tmdbRows(loaded);
             } catch (Exception e) {
                 runOnUiThread(this::failed);
@@ -161,29 +162,48 @@ public class PhoneHomeActivity extends Activity {
             page.addView(carousel, new LinearLayout.LayoutParams(-1, carousel.height()));
         }
         resumeBox = box();
-        row(page, "أضيف حديثاً", newest);
+        // الإضافات الأخيرة مرتبة حسب تاريخ الإصدار
+        String latestKey = catalog.latestKey();
+        String latestTitle = latestKey != null ? latestKey : "الإضافات الأخيرة";
+        catalog.replace(latestTitle, catalog.latest);
+        row(page, latestTitle, catalog.latest);
         topBox = box();
         cashBox = null;
         revenueBox = null;
         // أقسام موقعك، مع التعديلات المطلوبة
+        boolean turkishShown = false;
         for (Map.Entry<String, List<Catalog.Item>> entry
                 : new ArrayList<>(catalog.sections.entrySet())) {
             String name = entry.getKey();
-            if (entry.getValue() == newest || name.contains("2025")
+            if (name.equals(latestTitle) || entry.getValue() == newest
+                    || name.contains("2025") || name.contains("مميز") || name.contains("الأكثر مشاهدة")
+                    || name.contains("ترك") && name.contains("مسلسل")
                     || name.startsWith("أعلى الإيرادات") || name.startsWith("سلسلة")) continue;
             if (name.contains("مختار")) {
                 List<Catalog.Item> picks = catalog.daily();
                 catalog.sections.put("مقترحات يومية", picks);
                 row(page, "مقترحات يومية", picks);
             } else if (name.toLowerCase(Locale.ROOT).contains("imdb")) {
-                row(page, name, entry.getValue(), name, true);
+                // كل أفلام القائمة، وغير المتوفر "قريباً"
+                row(page, name, catalog.everything(name), name, true);
                 cashBox = box();
+            } else if (name.contains("مسلسل")) {
+                // التركية تنتقل إلى قسمها
+                List<Catalog.Item> others = new ArrayList<>(entry.getValue());
+                others.removeAll(catalog.turkish);
+                catalog.replace(name, others);
+                if (!others.isEmpty()) row(page, name, others);
+                if (!turkishShown) {
+                    turkishRow();
+                    turkishShown = true;
+                }
+                // أعلى الإيرادات أسفل قسم المسلسلات
+                if (revenueBox == null) revenueBox = box();
             } else {
                 row(page, name, entry.getValue());
             }
-            // أعلى الإيرادات أسفل قسم المسلسلات
-            if (name.contains("مسلسل") && revenueBox == null) revenueBox = box();
         }
+        if (!turkishShown) turkishRow();
         if (cashBox == null) cashBox = box();
         if (revenueBox == null) revenueBox = box();
         continueWatching();
@@ -193,7 +213,6 @@ public class PhoneHomeActivity extends Activity {
     private void tmdbRows(Catalog loaded) {
         addRow(loaded, "أفضل أفلام 2026", loaded.ranked(
                 "discover/movie?sort_by=popularity.desc&primary_release_year=2026", false, 20));
-        addRow(loaded, "الأكثر مشاهدة", loaded.ranked("movie/popular", false, 20));
     }
 
     private void addRow(Catalog loaded, String heading, List<Catalog.Item> items) {
@@ -204,6 +223,12 @@ public class PhoneHomeActivity extends Activity {
             loaded.sections.put(heading, items);
             row(page, heading, items);
         });
+    }
+
+    private void turkishRow() {
+        if (catalog.turkish.isEmpty()) return;
+        catalog.replace("مسلسلات تركية", catalog.turkish);
+        row(page, "مسلسلات تركية", catalog.turkish);
     }
 
     private LinearLayout box() {
