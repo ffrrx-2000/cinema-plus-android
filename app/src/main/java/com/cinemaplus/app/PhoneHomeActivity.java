@@ -222,7 +222,9 @@ public class PhoneHomeActivity extends Activity {
                     || name.contains("2025") || name.contains("مميز") || name.contains("الأكثر مشاهدة")
                     || name.contains("ترك") && name.contains("مسلسل")
                     || name.startsWith("أعلى الإيرادات") || name.startsWith("سلسلة")) continue;
-            if (name.contains("مختار")) {
+            if (name.toUpperCase(Locale.ROOT).contains("4K")) {
+                wideRow(name, entry.getValue());
+            } else if (name.contains("مختار")) {
                 List<Catalog.Item> picks = catalog.daily();
                 catalog.sections.put("مقترحات يومية", picks);
                 row(page, "مقترحات يومية", picks);
@@ -266,6 +268,70 @@ public class PhoneHomeActivity extends Activity {
             loaded.sections.put(heading, items);
             row(page, heading, items);
         });
+    }
+
+    // قسم 4K: بطاقات عريضة بشارة علوية
+    private void wideRow(String heading, List<Catalog.Item> items) {
+        LinearLayout line = line(page, heading, true);
+        ((LinearLayout) line.getParent().getParent()).setBackground(Cards.soft(this));
+        for (int i = 0; i < Math.min(20, items.size()); i++) wideCard(line, items.get(i));
+    }
+
+    private void wideCard(LinearLayout line, Catalog.Item item) {
+        FrameLayout card = new FrameLayout(this);
+        card.setBackground(Ui.round(this, Ui.CARD, 16));
+        card.setClipToOutline(true);
+        ImageView image = new ImageView(this);
+        image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        card.addView(image, new FrameLayout.LayoutParams(-1, -1));
+        View shade = new View(this);
+        shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP,
+                new int[]{0xE6000000, 0x00000000, 0x00000000}));
+        card.addView(shade, new FrameLayout.LayoutParams(-1, -1));
+
+        TextView badge = Ui.bold(this, "4K UHD", 10, 0xFF111111);
+        badge.setPadding(dp(8), dp(2), dp(8), dp(2));
+        badge.setBackground(Ui.round(this, Color.WHITE, 6));
+        FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.LEFT);
+        bp.setMargins(dp(10), dp(10), dp(10), 0);
+        card.addView(badge, bp);
+        if (item.soon) card.addView(BrowseActivity.soonBadge(this));
+
+        LinearLayout text = new LinearLayout(this);
+        text.setOrientation(LinearLayout.VERTICAL);
+        text.setPadding(dp(10), 0, dp(10), dp(8));
+        TextView name = Ui.bold(this, item.title, 13, Color.WHITE);
+        name.setSingleLine(true);
+        name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        name.setGravity(Gravity.RIGHT);
+        TextView year = Ui.text(this, item.year, 11, Color.LTGRAY);
+        year.setGravity(Gravity.RIGHT);
+        text.addView(name, new LinearLayout.LayoutParams(-1, -2));
+        text.addView(year, new LinearLayout.LayoutParams(-1, -2));
+        card.addView(text, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+        Cards.info(this, item.id, item.series, name, year);
+
+        card.setContentDescription(item.title);
+        card.setOnClickListener(v -> BrowseActivity.open(this, item));
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(236), dp(134));
+        p.setMargins(dp(5), 0, dp(5), 0);
+        line.addView(card, p);
+
+        // الصورة العريضة من TMDB، وإلا الملصق
+        new Thread(() -> {
+            String found = item.poster;
+            try {
+                String path = new JSONObject(Catalog.fetch("https://api.themoviedb.org/3/"
+                        + (item.series ? "tv/" : "movie/") + item.id + "?api_key=" + Catalog.KEY))
+                        .optString("backdrop_path");
+                if (path.startsWith("/")) found = "https://image.tmdb.org/t/p/w780" + path;
+            } catch (Exception ignored) {
+            }
+            String address = found;
+            runOnUiThread(() -> {
+                if (!isDestroyed()) PosterCache.load(this, address, image);
+            });
+        }).start();
     }
 
     private void turkishRow() {
@@ -459,8 +525,14 @@ public class PhoneHomeActivity extends Activity {
                             String fallback, long seconds, int percent) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        FrameLayout frame = poster(fallback, v -> startActivity(
-                new Intent(this, MovieDetailsActivity.class).putExtra("tmdb", id).putExtra("mux", mux)));
+        FrameLayout frame = poster(fallback, null);
+        frame.setOnClickListener(v -> Ui.choices(this, frame,
+                () -> startActivity(new Intent(this, MovieDetailsActivity.class)
+                        .putExtra("tmdb", id).putExtra("mux", mux)),
+                () -> ProgressSync.doc().update(
+                        com.google.firebase.firestore.FieldPath.of("watchHistory", id),
+                        com.google.firebase.firestore.FieldValue.delete())
+                        .addOnSuccessListener(x -> continueWatching())));
         ImageView image = (ImageView) frame.getChildAt(0);
         TextView play = Ui.text(this, "▶", 13, Color.WHITE);
         play.setGravity(Gravity.CENTER);

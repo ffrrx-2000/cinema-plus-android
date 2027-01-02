@@ -77,6 +77,35 @@ final class Ui {
         return splash;
     }
 
+    static void choices(Activity a, android.widget.FrameLayout card, Runnable play, Runnable delete) {
+        View open = card.findViewWithTag("choices");
+        if (open != null) {
+            card.removeView(open);
+            return;
+        }
+        LinearLayout box = new LinearLayout(a);
+        box.setTag("choices");
+        box.setGravity(Gravity.CENTER);
+        box.setBackground(round(a, 0xCC0B0B0F, 12));
+        android.widget.ImageView watch = Icons.button(a, Icons.PLAY, RED, 38);
+        watch.setContentDescription("مشاهدة");
+        watch.setOnClickListener(v -> {
+            card.removeView(box);
+            play.run();
+        });
+        android.widget.ImageView remove = Icons.button(a, Icons.TRASH, 0x66FFFFFF, 38);
+        remove.setContentDescription("حذف");
+        remove.setOnClickListener(v -> {
+            card.removeView(box);
+            delete.run();
+        });
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(a, 38), dp(a, 38));
+        p.setMargins(dp(a, 6), 0, dp(a, 6), 0);
+        box.addView(watch, p);
+        box.addView(remove, new LinearLayout.LayoutParams(p));
+        card.addView(box, new android.widget.FrameLayout.LayoutParams(-1, -1));
+    }
+
     static boolean online(android.content.Context context) {
         android.net.ConnectivityManager manager = (android.net.ConnectivityManager)
                 context.getSystemService(android.content.Context.CONNECTIVITY_SERVICE);

@@ -116,6 +116,10 @@ public class PlayerActivity extends Activity {
                 }
                 timeView.setText(formatTime(position) + " / " + formatTime(duration));
             }
+            // حفظ على الجهاز كل 10 ثوانٍ (يبقى حتى لو انقطعت الكهرباء)، وفي الحساب كل دقيقتين
+            if (player != null && player.isPlaying() && ++ticks % 20 == 0) {
+                savePosition(ticks % 240 == 0);
+            }
             handler.postDelayed(this, 500);
         }
     };
@@ -1105,7 +1109,36 @@ public class PlayerActivity extends Activity {
         if (position > 0) player.seekTo(position);
     }
 
+    private int ticks;
+
     private void savePosition() {
+        savePosition(true);
+    }
+
+    // سجل "متابعة المشاهدة" للتلفزيون
+    private void remember(String url, boolean finished) {
+        try {
+            android.content.SharedPreferences saved = getSharedPreferences("tvhistory", MODE_PRIVATE);
+            JSONArray old = new JSONArray(saved.getString("items", "[]"));
+            String playlist = getIntent().getStringExtra("playlist");
+            String poster = getIntent().getStringExtra("poster");
+            boolean series = playlist != null && playlist.length() > 2;
+            String key = series && poster != null ? poster : url;
+            JSONArray list = new JSONArray();
+            if (!finished || series) {
+                list.put(new JSONObject().put("key", key).put("url", url).put("title", currentTitle)
+                        .put("poster", poster == null ? "" : poster)
+                        .put("playlist", playlist == null ? "[]" : playlist));
+            }
+            for (int i = 0; i < old.length() && list.length() < 20; i++) {
+                if (!old.getJSONObject(i).optString("key").equals(key)) list.put(old.getJSONObject(i));
+            }
+            saved.edit().putString("items", list.toString()).apply();
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void savePosition(boolean cloud) {
         if (player == null || player.getCurrentMediaItem() == null
                 || player.getCurrentMediaItem().localConfiguration == null) return;
         String url = player.getCurrentMediaItem().localConfiguration.uri.toString();
@@ -1117,8 +1150,11 @@ public class PlayerActivity extends Activity {
                 .putLong(url, finished ? 0 : position)
                 .putInt(url + "#percent", finished ? 100 : (int) (position * 100 / duration))
                 .apply();
-        ProgressSync.push(this, url, finished ? 0 : position,
-                finished ? 100 : (int) (position * 100 / duration));
+        remember(url, finished);
+        if (cloud) {
+            ProgressSync.push(this, url, finished ? 0 : position,
+                    finished ? 100 : (int) (position * 100 / duration));
+        }
     }
 
     // يأخذ الموضع الأحدث من جهاز آخر

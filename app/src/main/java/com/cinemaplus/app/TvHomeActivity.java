@@ -33,6 +33,7 @@ public class TvHomeActivity extends Activity {
     private static final class Movie {
         String id, title, poster, mux, genres, words;
         boolean series, unavailable;
+        String resume, playlist; // لبطاقات متابعة المشاهدة
     }
 
     @Override
@@ -265,6 +266,8 @@ public class TvHomeActivity extends Activity {
             grid(shows);
         } else {
             if (!films.isEmpty()) hero.bind(films.get(0));
+            List<Movie> continued = continued();
+            if (!continued.isEmpty()) row("متابعة المشاهدة", continued);
             for (Map.Entry<String, List<Movie>> entry : sections.entrySet()) row(entry.getKey(), entry.getValue());
             if (sections.isEmpty()) row("أحدث الأفلام", films);
             View first = page.getChildAt(1);
@@ -272,6 +275,53 @@ public class TvHomeActivity extends Activity {
                 LinearLayout line = (LinearLayout) ((HorizontalScrollView) first).getChildAt(0);
                 if (line.getChildCount() > 0) line.post(line.getChildAt(0)::requestFocus);
             }
+        }
+    }
+
+    private String history = "";
+
+    private List<Movie> continued() {
+        List<Movie> list = new ArrayList<>();
+        history = getSharedPreferences("tvhistory", MODE_PRIVATE).getString("items", "[]");
+        try {
+            org.json.JSONArray saved = new org.json.JSONArray(history);
+            for (int i = 0; i < saved.length(); i++) {
+                org.json.JSONObject item = saved.getJSONObject(i);
+                Movie movie = new Movie();
+                movie.id = "";
+                movie.resume = item.getString("url");
+                movie.title = item.optString("title");
+                movie.poster = item.optString("poster");
+                movie.playlist = item.optString("playlist", "[]");
+                movie.genres = "";
+                movie.words = "";
+                list.add(movie);
+            }
+        } catch (org.json.JSONException ignored) {
+        }
+        return list;
+    }
+
+    private void forget(String url) {
+        try {
+            org.json.JSONArray saved = new org.json.JSONArray(history);
+            org.json.JSONArray kept = new org.json.JSONArray();
+            for (int i = 0; i < saved.length(); i++) {
+                if (!saved.getJSONObject(i).optString("url").equals(url)) kept.put(saved.getJSONObject(i));
+            }
+            getSharedPreferences("tvhistory", MODE_PRIVATE).edit().putString("items", kept.toString()).apply();
+            render();
+        } catch (org.json.JSONException ignored) {
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        // تحديث الصف بعد الرجوع من المشغل
+        if (!all.isEmpty() && tab == 0 && !history.equals(
+                getSharedPreferences("tvhistory", MODE_PRIVATE).getString("items", "[]"))) {
+            render();
         }
     }
 
@@ -390,7 +440,25 @@ public class TvHomeActivity extends Activity {
             v.setElevation(focused ? dp(10) : 0);
             v.animate().scaleX(focused ? 1.1f : 1f).scaleY(focused ? 1.1f : 1f).setDuration(140);
         });
-        box.setOnClickListener(v -> details(movie));
+        box.setOnClickListener(v -> {
+            if (movie.resume == null) details(movie);
+            else startActivity(new Intent(this, PlayerActivity.class)
+                    .putExtra("url", movie.resume)
+                    .putExtra("title", movie.title)
+                    .putExtra("poster", movie.poster)
+                    .putExtra("playlist", movie.playlist));
+        });
+        if (movie.resume != null) {
+            // ضغط مطوّل على زر الموافقة: حذف من القائمة
+            box.setOnLongClickListener(v -> {
+                new android.app.AlertDialog.Builder(this, R.style.CinemaDialog)
+                        .setTitle(movie.title)
+                        .setPositiveButton("حذف من المتابعة", (d, w) -> forget(movie.resume))
+                        .setNegativeButton("إلغاء", null)
+                        .show();
+                return true;
+            });
+        }
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(112), dp(166));
         p.setMargins(dp(8), 0, dp(8), 0);
         box.setLayoutParams(p);
@@ -428,21 +496,56 @@ public class TvHomeActivity extends Activity {
                         Toast.makeText(this, "لا توجد حلقات متاحة", Toast.LENGTH_SHORT).show();
                         return;
                     }
-                    new android.app.AlertDialog.Builder(this, R.style.CinemaDialog)
-                            .setTitle(show.title)
-                            .setItems(names.toArray(new String[0]), (d, i) -> {
-                                org.json.JSONObject episode = list.optJSONObject(i);
-                                startActivity(new Intent(this, PlayerActivity.class)
-                                        .putExtra("url", episode.optString("url"))
-                                        .putExtra("title", episode.optString("title"))
-                                        .putExtra("poster", show.poster)
-                                        .putExtra("playlist", list.toString()));
-                            }).show();
+                    seasons(show, list, names);
                 });
             } catch (Exception e) {
                 runOnUiThread(() -> Toast.makeText(this, "تعذّر تحميل الحلقات", Toast.LENGTH_SHORT).show());
             }
         }).start();
+    }
+
+    private void seasons(Movie show, org.json.JSONArray list, List<String> names) {
+        List<Integer> seasons = new ArrayList<>();
+        for (int i = 0; i < list.length(); i++) {
+            int season = list.optJSONObject(i).optInt("season");
+            if (!seasons.contains(season)) seasons.add(season);
+        }
+        Collections.sort(seasons);
+        if (seasons.size() < 2) {
+            chapters(show, list, names, seasons.get(0), false);
+            return;
+        }
+        String[] labels = new String[seasons.size()];
+        for (int i = 0; i < labels.length; i++) labels[i] = "الموسم " + seasons.get(i);
+        new android.app.AlertDialog.Builder(this, R.style.CinemaDialog)
+                .setTitle(show.title + " • اختر الموسم")
+                .setItems(labels, (d, i) -> chapters(show, list, names, seasons.get(i), true))
+                .show();
+    }
+
+    private void chapters(Movie show, org.json.JSONArray list, List<String> names,
+                          int season, boolean many) {
+        List<Integer> indexes = new ArrayList<>();
+        List<String> labels = new ArrayList<>();
+        for (int i = 0; i < list.length(); i++) {
+            if (list.optJSONObject(i).optInt("season") == season) {
+                indexes.add(i);
+                labels.add(names.get(i));
+            }
+        }
+        android.app.AlertDialog.Builder dialog =
+                new android.app.AlertDialog.Builder(this, R.style.CinemaDialog)
+                .setTitle(show.title + " • الموسم " + season)
+                .setItems(labels.toArray(new String[0]), (d, i) -> {
+                    org.json.JSONObject episode = list.optJSONObject(indexes.get(i));
+                    startActivity(new Intent(this, PlayerActivity.class)
+                            .putExtra("url", episode.optString("url"))
+                            .putExtra("title", episode.optString("title"))
+                            .putExtra("poster", show.poster)
+                            .putExtra("playlist", list.toString()));
+                });
+        if (many) dialog.setNegativeButton("المواسم", (d, w) -> seasons(show, list, names));
+        dialog.show();
     }
 
     // صور الحلقات وأسماؤها من TMDB

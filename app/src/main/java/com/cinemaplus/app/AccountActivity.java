@@ -423,13 +423,21 @@ public class AccountActivity extends Activity {
                         dp(4), Gravity.BOTTOM | Gravity.LEFT));
             }
             cell.setContentDescription(String.valueOf(movie.get("title")));
-            cell.setOnClickListener(v -> {
+            Runnable play = () -> {
                 if (series) startActivity(new Intent(this, MainActivity.class)
                         .putExtra("web", "series/" + id + ".html"));
                 else if (mux.isEmpty()) open(id);
                 else startActivityForResult(new Intent(this, MovieDetailsActivity.class)
                         .putExtra("tmdb", id).putExtra("mux", mux), 1);
-            });
+            };
+            String from = openList;
+            cell.setOnClickListener(v -> Ui.choices(this, cell, play, () -> {
+                com.google.firebase.firestore.FieldPath path = from.startsWith("list:")
+                        ? com.google.firebase.firestore.FieldPath.of("lists", from.substring(5), id)
+                        : com.google.firebase.firestore.FieldPath.of(from, id);
+                Lists.doc().update(path, com.google.firebase.firestore.FieldValue.delete())
+                        .addOnSuccessListener(x -> show());
+            }));
             LinearLayout column = new LinearLayout(this);
             column.setOrientation(LinearLayout.VERTICAL);
             column.addView(cell, new LinearLayout.LayoutParams(width, width * 3 / 2));
@@ -441,16 +449,6 @@ public class AccountActivity extends Activity {
             column.addView(name, size(width, -2, 4));
             column.addView(year, size(width, -2, 0));
             Cards.info(this, id, series, name, year);
-            if (openList.startsWith("list:")) {
-                String list0 = openList.substring(5);
-                cell.setOnLongClickListener(v -> {
-                    confirm("إزالة من القائمة؟", () -> Lists.doc().update(
-                            com.google.firebase.firestore.FieldPath.of("lists", list0, id),
-                            com.google.firebase.firestore.FieldValue.delete())
-                            .addOnSuccessListener(x -> show()));
-                    return true;
-                });
-            }
             row.addView(column, new LinearLayout.LayoutParams(width, -2));
         }
     }
